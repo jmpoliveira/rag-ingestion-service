@@ -37,7 +37,7 @@ Issues = "https://github.com/jmpoliveira/rag-ingestion-service/issues"
 [project.optional-dependencies]
 # Only for `python -m evals publish` (ADR 0005): never imported by the service or the image.
 evals = [
-  "arize-phoenix-client>=3.7,<4",
+  "arize-phoenix-client>=3.7,<6",
 ]
 # Only to rebuild the generated sample files (scripts/build_samples.py).
 samples = [
