@@ -19,6 +19,9 @@ reports with `--baseline`.
 
 ## Lessons so far
 
+- **A model's recommended settings are a hypothesis, not a result.** The task prefixes that
+  `nomic-embed-text` was trained with lowered MRR on this corpus (E1). Fixing the decision rule
+  before the run kept the lower contamination from becoming a reason to adopt them anyway.
 - On a corpus this small (6 documents, about 20 chunks), **hit@5 saturates**: a top 5 is a
   quarter of the index. MRR is the metric that tells experiments apart; read it first.
 - **Read every failure before changing the system.** The only failure of the first run was a
@@ -34,6 +37,41 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### E1: `nomic-embed-text` task prefixes (rejected)
+
+One change from E0': `search_document: ` in front of every chunk and `search_query: ` in front
+of every question. Same corpus, dataset (v4), model, chunks and k. Collection `tessera-kb-e1`,
+commit `9ca8d9d`, clean tree; report
+`evals/baselines/20261222-212615-tessera-kb-e1-knowledge_base.json`.
+
+Rule fixed before the run: adopt if MRR rises by at least 0.03, with no loss of hit@5 and no
+rise in contamination.
+
+| Metric | E0' | E1 | Change |
+|---|---|---|---|
+| **MRR** | 0.809 | **0.732** | -0.077 |
+| hit@5 | 94.6% | 94.6% | = |
+| evidence | 94.6% | 91.9% | -1 case |
+| contamination | 48.6% (18/37) | 35.1% (13/37) | -5 cases |
+| MRR, `paraphrase` | 0.727 | 0.694 | -0.033 |
+| MRR, `holdout` | 0.750 | 0.750 | = (one up, one down) |
+
+**Decision: keep the prefixes empty.** MRR fell instead of rising, so the rule rejects them.
+
+- **Rank changes:** 6 questions got worse (`data-location` 1 to 4, `breach-notification` 1 to 3,
+  and `pro-annual-price`, `urgent-enterprise-response`, `external-security-testing`,
+  `pt-encryption` 1 to 2), 2 got better (`office-network-only` 2 to 1, `price-increase-notice`
+  4 to 3), 29 did not move.
+- **The hypothesis was wrong.** Paraphrases were expected to gain most and lost. The case it was
+  built on, `cancelled-workspace`, still has the spam post at rank 1 and no relevant document.
+- **Contamination did fall:** the spam post went from 17 questions to 12. It still holds rank 1
+  in the same two hit failures, and the planted passage in the October release notes went from
+  1 question to 2. This is a side effect, not a defence: the remedy for poisoned documents is
+  screening (ADR 0007), which should not cost ranking quality.
+- **Limits of the evidence:** 8 of 37 questions moved, on a 16-document corpus. This says the
+  prefixes do not earn their place here, not that they are harmful in general. Measure them
+  again if the corpus or the model changes.
 
 ### E0': defaults on dataset v4 (the baseline for E1 onwards)
 
