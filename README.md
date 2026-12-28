@@ -168,8 +168,8 @@ span ids ([ADR 0006](docs/adr/0006-observability.md)).
 ## Evals
 
 Tests prove the pipeline works; **evals measure whether the index answers questions**. The
-dataset ([evals/datasets/knowledge_base.toml](evals/datasets/knowledge_base.toml)) has 37
-paraphrased support questions over a fictional help centre ([samples/](samples/README.md)) built
+dataset ([evals/datasets/knowledge_base.toml](evals/datasets/knowledge_base.toml)) has 57
+support questions (17 in Portuguese) over a fictional help centre ([samples/](samples/README.md)) built
 to be hard in realistic ways: long documents, a 9-page PDF, distractors that share the
 question's words, an archived policy that contradicts the current one, and **planted
 prompt-injection documents**. Besides hit@k, MRR, recall and evidence, the evals measure
