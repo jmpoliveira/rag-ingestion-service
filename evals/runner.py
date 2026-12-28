@@ -17,7 +17,7 @@ from opentelemetry import trace
 from evals.dataset import Case, Dataset
 from evals.graders import Check, Scores, grade
 from src.application.ports import Embedder, VectorIndex
-from src.domain.documents import SearchHit
+from src.domain.documents import SearchHit, document_version
 from src.domain.errors import FatalError
 
 _tracer = trace.get_tracer("rag_ingestion_service.evals")
@@ -66,6 +66,25 @@ class RetrievalEvalRunner:
             raise EvalAbortedError(
                 f"{len(missing)} expected document(s) are not in the collection, for example "
                 f"{missing[0]!r}. Ingest the corpus first: {self._dataset.corpus or '?'}"
+            )
+
+    async def check_pipeline(self, fingerprint: str) -> None:
+        """Fail fast when the collection was not built with the settings being reported.
+
+        Chunking is not in the index contract, so nothing else would notice: the report would
+        credit one chunk size with the results of another. The version of every document is
+        a hash of its content and its pipeline, so it can be recomputed and compared.
+        """
+        stale = [
+            item.document_id
+            for item in await self._index.list_documents()
+            if item.version != document_version(item.content_hash, fingerprint)
+        ]
+        if stale:
+            raise EvalAbortedError(
+                f"{len(stale)} document(s) in the collection, for example {stale[0]!r}, were not "
+                f"indexed with the current chunking settings ({fingerprint}). Sync the "
+                "collection with the same settings, or measure it with the ones it was built with."
             )
 
     async def run(self, cases: Sequence[Case]) -> list[CaseRecord]:

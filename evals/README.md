@@ -37,7 +37,8 @@ was aborted (expected documents missing from the collection, Ollama or Chroma do
 
 The eval embeds each question with the same embedder the service uses (same model and query
 prefix), so it measures the index as the retriever will see it. It refuses to run when the
-dataset's documents are not in the collection.
+dataset's documents are not in the collection, or when the collection was chunked with
+settings other than the current ones (`CHUNK_*`): the report would describe another index.
 
 ## Metrics
 

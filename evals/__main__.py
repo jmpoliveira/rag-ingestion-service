@@ -27,9 +27,9 @@ from evals.dataset import Dataset, DatasetError, load_dataset
 from evals.report import ReportError, load_report, render, summarise, write_report
 from evals.runner import CaseRecord, EvalAbortedError, RetrievalEvalRunner
 from evals.sink import EvalResults, SinkError, SinkFactory
-from main import build_embedder, build_index_provider, build_index_spec
+from main import build_chunker, build_embedder, build_index_provider, build_index_spec
+from src.application.ingest_document import pipeline_fingerprint
 from src.application.ports import Embedder, VectorIndexProvider
-from src.application.sanitization import CLEANING_VERSION
 from src.domain.errors import FatalError
 from src.domain.index import IndexSpec
 
@@ -167,6 +167,8 @@ async def run_evals(
         async with index_provider.open(spec) as index:
             runner = RetrievalEvalRunner(dataset, embedder, index, on_record=progress)
             await runner.check_corpus()
+            if fingerprint := meta.get("pipeline_fingerprint"):
+                await runner.check_pipeline(str(fingerprint))
             records = await runner.run(cases)
     except FatalError as err:
         raise EvalAbortedError(str(err)) from err
@@ -204,10 +206,8 @@ def build_meta(settings: Settings, dataset: Dataset, spec: IndexSpec) -> dict[st
         "document_prefix": spec.document_prefix,
         "query_prefix": spec.query_prefix,
         "distance": spec.distance,
-        # From the current settings: valid when the collection was synced with them.
-        "pipeline_fingerprint": (
-            f"recursive:{settings.chunk_size}:{settings.chunk_overlap};clean=v{CLEANING_VERSION}"
-        ),
+        # From the settings; run_evals refuses a collection that was built with others.
+        "pipeline_fingerprint": pipeline_fingerprint(build_chunker(settings)),
         **git_revision(),
     }
 

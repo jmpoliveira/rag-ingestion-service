@@ -11,10 +11,11 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from evals.__main__ import EXIT_BELOW_THRESHOLD, EXIT_OK, EXIT_USAGE, RunOptions, run_evals
 from evals.report import ReportError, load_report, render, summarise, write_report
 from evals.runner import EvalAbortedError, RetrievalEvalRunner
+from src.application.ingest_document import pipeline_fingerprint
 from src.domain.errors import EmbeddingUnavailableError
 from src.domain.index import IndexSpec
 from tests.evals.helpers import case, dataset, filled_index, record
-from tests.fakes import FakeEmbedder, InMemoryIndexProvider
+from tests.fakes import FakeChunker, FakeEmbedder, InMemoryIndexProvider
 
 FILES = {
     "refunds.md": "refund within 30 days of purchase\nmonthly plans are not refunded",
@@ -58,6 +59,17 @@ async def test_corpus_check_fails_fast_when_documents_are_missing():
     # Act / Assert
     with pytest.raises(EvalAbortedError, match=r"missing-from-top\.md"):
         await RetrievalEvalRunner(DATA, FakeEmbedder(), index).check_corpus()
+
+
+async def test_pipeline_check_accepts_only_the_settings_the_index_was_built_with():
+    # Arrange
+    index = await filled_index(FILES)
+    runner = RetrievalEvalRunner(DATA, FakeEmbedder(), index)
+
+    # Act / Assert
+    await runner.check_pipeline(pipeline_fingerprint(FakeChunker()))  # must not raise
+    with pytest.raises(EvalAbortedError, match="not indexed with the current chunking"):
+        await runner.check_pipeline(pipeline_fingerprint(FakeChunker("lines:v2")))
 
 
 async def test_an_unavailable_embedder_aborts_the_eval():
