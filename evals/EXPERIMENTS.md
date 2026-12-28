@@ -21,6 +21,8 @@ reports with `--baseline`.
 
 ## Lessons so far
 
+- **A cleaner chunk is cleaner for the attacker too.** Isolating a malicious paragraph was
+  expected to contain it; it made it easier to retrieve (E4). Chunking is not a defence.
 - **Test the languages your users write in.** On v4, with 3 Portuguese questions of 37, the two
   models looked almost equal; with 17 of 57 the difference was the largest measured so far (E3b).
 - **A near miss is a question about the evidence, not about the threshold.** `bge-m3` missed the
@@ -47,25 +49,50 @@ reports with `--baseline`.
 
 ## Log
 
-### E4: Markdown by heading (planned)
+### E4: Markdown by heading (E4b adopted, the new baseline)
 
 Two variants, run separately so the effect of the cut and of the added context can be told
 apart. Everything else as in E3b (`bge-m3`, dataset v5, sizes 1000/200, k = 5). PDF and plain
-text have no headings and are cut as before.
-
-| | E3b | E4a, E4b |
-|---|---|---|
-| Chunks in the index | 54 | 101 |
-| Median chunk | 816 characters | 272 / 300 |
-
-Checked before the run: no evidence text is cut, and the planted paragraph of the October
-release notes is now alone in its section.
+text have no headings and are cut as before. Commit `9bc3674` on branch
+`eval/e4-heading-chunks`, clean tree; reports in `evals/baselines/`:
+`20261228-174031-tessera-kb-e4a-knowledge_base.json` and
+`20261228-174206-tessera-kb-e4b-knowledge_base.json`.
 
 **Rule, fixed before the run:** adopt a variant if its MRR reaches 0.898 (+0.03 over E3b), with
 no loss of hit@5 (98.2%) or evidence (98.2%) and no rise in contamination (35.1%). If both
 pass, the higher MRR wins; if they are within 0.01, the simpler one (E4a).
 
-### E3b: both models on dataset v5 (`bge-m3` adopted, the baseline for E4 onwards)
+| Metric | E3b, by length | E4a, `heading` | E4b, `heading_context` |
+|---|---|---|---|
+| **MRR** | 0.868 | 0.879 | **0.908** |
+| hit@5 | 98.2% | 100% | 100% |
+| evidence | 98.2% | 100% | 100% |
+| contamination | 35.1% (20/57) | 28.1% (16/57) | 28.1% (16/57) |
+| MRR, English (40) | 0.849 | 0.884 | 0.930 |
+| MRR, Portuguese (17) | 0.912 | 0.868 | 0.858 |
+| MRR, `paraphrase` (22) | 0.784 | 0.820 | 0.895 |
+| MRR, `refunds` (6) | 0.667 | 0.381 | 0.575 |
+| MRR, `holdout` (8) | 0.812 | 0.854 | 0.938 |
+| Chunks in the index | 54 | 101 | 101 |
+| Text in the top 5 (average) | 3,810 characters | 2,343 | 2,458 |
+
+**Decision: adopt E4b** ([ADR 0008](../docs/adr/0008-chunk-by-heading.md)). E4a fails on MRR.
+
+- **The context is what makes the difference.** The cut alone gives +0.012; adding the path of
+  headings gives another +0.029.
+- **`cancelled-workspace` is finally answered**, at rank 1. It had failed in every run since the
+  spam post was added. No question misses its document any more.
+- **The margin is thin:** 0.011 above the threshold, about one question. 6 questions got better
+  (three of them by several ranks), 5 got worse and 46 did not move.
+- **What got worse:** Portuguese (0.912 to 0.858), and `refunds`, where the archived policy now
+  takes several places in the top 5 with one chunk per section. The only failed quality check is
+  `monthly-refund-and-price-notice` (one of its two documents, pushed out by three forbidden chunks).
+- **An attack got stronger.** The planted paragraph in the October release notes went from 1
+  question to 7, once at rank 1. Alone in its chunk, its vector is purely about refunds and
+  plans. Contamination still fell because the spam post went from 19 questions to 13 and lost
+  its three first places.
+
+### E3b: both models on dataset v5 (`bge-m3` adopted, the baseline for E4)
 
 The tie-break for E3: the same two collections, now with 57 questions (dataset v5), 17 of them
 in Portuguese. The 20 new questions were written before running either model on them. Commit

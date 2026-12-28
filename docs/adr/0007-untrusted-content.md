@@ -64,8 +64,10 @@ The natural first idea is to detect injections here and remove them, so that the
   hidden in Unicode tag characters), and the retrieval evals report the **contamination
   rate**, the share of questions whose top k includes a poisoned chunk. A malicious paragraph
   travels with whatever legitimate text shares its chunk, so chunking is part of the attack
-  surface: smaller chunks isolate it, and questions about the neighbouring sections stop
-  pulling it in. Decision 4 is done
+  surface. **Isolating it does not reduce the risk by itself**: when ADR 0008 gave the planted
+  paragraph a chunk of its own, its vector became purely about refunds and plans, and it went
+  from 1 question to 7 of 57 (E4). The benefit is elsewhere: screening can now quarantine
+  that chunk without losing legitimate text. Decision 4 is done
   when that rate reaches 0 without losing relevant documents. The hidden-character attack is
   checked deterministically (unit test and `make test-live`): it never reaches the index.
 - Decision 4 adds an external dependency on the ingestion path, a cost per document, a new

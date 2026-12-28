@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     # --- Chunking ----------------------------------------------------------------------
     # recursive: by length. heading: Markdown by section. heading_context: by section, with the
     # path of headings at the start of every chunk. Other formats always use recursive.
-    chunk_strategy: ChunkStrategy = "recursive"
+    chunk_strategy: ChunkStrategy = "heading_context"
     chunk_size: int = Field(default=1000, ge=100, le=20_000)
     chunk_overlap: int = Field(default=200, ge=0)
 
