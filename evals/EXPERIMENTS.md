@@ -19,6 +19,9 @@ reports with `--baseline`.
 
 ## Lessons so far
 
+- **A near miss is a question about the evidence, not about the threshold.** `bge-m3` missed the
+  rule by 0.002 MRR (E3). Moving the line afterwards would make every rule negotiable; adding
+  questions, written before the next run, makes the answer clearer.
 - **An average can hide two opposite effects.** Smaller chunks helped paraphrases and long
   documents and hurt direct questions and Portuguese (E2). Read the tags before the total.
 - **A model's recommended settings are a hypothesis, not a result.** The task prefixes that
@@ -39,6 +42,44 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### E3: `bge-m3` instead of `nomic-embed-text` (inconclusive, not adopted yet)
+
+One change from E0': the embedding model, `bge-m3` (multilingual, no task prefixes). Same
+corpus, dataset (v4), chunks 1000/200 and k. Collection `tessera-kb-e3`, commit `d8cdd31`, clean
+tree; report `evals/baselines/20261228-150101-tessera-kb-e3-knowledge_base.json`.
+
+Rule fixed before the run: adopt if MRR reaches 0.839 (+0.03), with no loss of hit@5 or
+evidence and no rise in contamination. Portuguese is read separately (3 questions).
+
+| Metric | E0' | E3 | Change |
+|---|---|---|---|
+| **MRR** | 0.809 | **0.836** | +0.028, short of +0.03 |
+| hit@5 | 94.6% | 97.3% | +1 case |
+| evidence | 94.6% | 97.3% | +1 case |
+| contamination | 48.6% (18/37) | 32.4% (12/37) | -6 cases |
+| MRR, `portuguese` (3) | 0.667 | 0.833 | hit 2/3 to 3/3 |
+| MRR, `refunds` (4) | 0.375 | 0.750 | +0.375 |
+| MRR, `holdout` (4) | 0.750 | 0.625 | one question, 1 to 2 |
+| latency per question | 0.05 s | 0.09 s | about double |
+
+**Decision: do not adopt on this evidence, and do not reject.** Every other metric in the rule
+improved, but MRR missed the threshold by 0.002. The threshold is not moved after seeing the
+result. The honest reading is that 37 questions cannot separate these two models.
+
+- **Rank changes:** 4 questions got better (`pt-monthly-refund` not found to 2,
+  `refund-annual` and `refund-after-three-weeks` 2 to 1, `price-increase-notice` 4 to 2), 3 got
+  worse (`external-security-testing` 1 to 2, `free-seat-limit` 3 to 5, `erasure-request` 3 to 4),
+  30 did not move. One more question moving from rank 2 to 1 would have passed the rule.
+- **Portuguese works better:** all three questions now find their document, and
+  `pt-encryption` finds the exact page at rank 1.
+- **Archived policy:** the current one now outranks it in 2 of the 4 refund questions (it was
+  0). It is still in the top 5 of all four, so lifecycle metadata is still needed.
+- **Spam:** down from 17 questions to 12. It still causes the only hit failure left,
+  `cancelled-workspace`, at rank 1.
+
+**Next:** dataset v5 with more questions, written before running either model on them, then both
+models again under the same rule. The corpus does not change, so both collections stay valid.
 
 ### E2: chunks of 500/100 (rejected)
 
