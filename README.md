@@ -101,7 +101,7 @@ use `make up` below).
 ```bash
 make install
 cp .env.example .env            # SOURCE_DIR, OLLAMA_BASE_URL, CHROMA_HOST/PORT, collection
-ollama pull nomic-embed-text
+ollama pull bge-m3
 make ingest                     # sync SOURCE_DIR into CHROMA_COLLECTION
 ```
 
@@ -156,7 +156,7 @@ ingest sync                                  (documents in the source)
     ├── read
     ├── parse                                (pages)
     ├── chunk                                (chunks)
-    ├── embeddings nomic-embed-text          (gen_ai.*: provider, model, dimensions)
+    ├── embeddings bge-m3                    (gen_ai.*: provider, model, dimensions)
     ├── upsert knowledge-base                (db.*: collection, batch size)
     ├── upsert knowledge-base                (the completion marker)
     └── delete knowledge-base                (older versions)
@@ -232,9 +232,10 @@ your `.env`.
 no-op second sync, a changed file, a deleted file, a chunking change, the contract check, and
 `inspect` on a missing, a mismatched and a matching collection.
 
-**Not verified yet** (needs your environment): calls to a real Ollama, the Docker build and
-run, the export to Jaeger and Phoenix through the collector, and the first eval baseline with
-`nomic-embed-text`.
+**Verified in the author's environment**: real embeddings with Ollama, the eval baselines and
+experiments ([evals/EXPERIMENTS.md](evals/EXPERIMENTS.md)), and the traces in Jaeger.
+
+**Not verified yet**: running the image (CI only builds it).
 
 Known limits: chunks never cross page boundaries; scanned PDFs have no text (no OCR); every
 sync hashes every file; documents are ingested one at a time.
@@ -245,7 +246,7 @@ In order, following the agent's rule: **measure first, then protect, then add fe
 
 | #   | Step                                                                                                        | Why                                                                   |
 | --- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| 1   | **First baselines** (E0: defaults; E1: `nomic-embed-text` prefixes; E2: chunk size)                         | Every later change needs a number to beat                             |
+| 1   | **First baselines** ✅ E0 to E3 ([EXPERIMENTS.md](evals/EXPERIMENTS.md)): task prefixes and smaller chunks rejected, `bge-m3` adopted | Every later change needs a number to beat |
 | 2   | **Retrieval as an MCP tool** (`search_knowledge_base`, reading the index contract) and the agent's RAG step | The point of the index: the agent can finally answer from it          |
 | 3   | **Structure-aware chunking** for Markdown (by heading) and chunk context (title + section in each chunk)    | Usually the largest retrieval gain after prefixes; measured by step 1 |
 | 4   | **Event-driven trigger** (worker + blob source + dead-letter queue, ADR 0002)                               | Ingestion as soon as a document changes; horizontal scaling           |
