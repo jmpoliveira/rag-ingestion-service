@@ -19,6 +19,8 @@ reports with `--baseline`.
 
 ## Lessons so far
 
+- **An average can hide two opposite effects.** Smaller chunks helped paraphrases and long
+  documents and hurt direct questions and Portuguese (E2). Read the tags before the total.
 - **A model's recommended settings are a hypothesis, not a result.** The task prefixes that
   `nomic-embed-text` was trained with lowered MRR on this corpus (E1). Fixing the decision rule
   before the run kept the lower contamination from becoming a reason to adopt them anyway.
@@ -37,6 +39,46 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### E2: chunks of 500/100 (rejected)
+
+One change from E0': `CHUNK_SIZE` 1000 to 500 and `CHUNK_OVERLAP` 200 to 100. Same corpus,
+dataset (v4), model, empty prefixes and k. Collection `tessera-kb-e2`, commit `636e55d`; report
+`evals/baselines/20261228-141534-tessera-kb-e2-knowledge_base.json`. The report says
+`git_dirty: true`: the only uncommitted change was the alignment of a table in `README.md`.
+
+Rule fixed before the run: adopt if MRR rises by at least 0.03, with no loss of hit@5 or
+evidence and no rise in contamination. Checked beforehand: no evidence text is cut by the new
+chunk borders, so a missing one is a retrieval failure.
+
+| Metric | E0' | E2 | Change |
+|---|---|---|---|
+| **MRR** | 0.809 | **0.733** | -0.076 |
+| hit@5 | 94.6% | 94.6% | = |
+| **evidence** | 94.6% | **86.5%** | -3 cases |
+| contamination | 48.6% (18/37) | 27.0% (10/37) | -8 cases |
+| MRR, `paraphrase` (18) | 0.727 | 0.796 | +0.069 |
+| MRR, the other 19 | 0.886 | 0.673 | -0.213 |
+| MRR, `holdout` (4) | 0.750 | 1.000 | +0.250 |
+
+**Decision: keep 1000/200.** Two conditions failed: MRR and evidence.
+
+- **Rank changes:** 9 questions got worse (`urgent-enterprise-response` 1 to 5,
+  `data-location`, `pt-medium-priority-pro` and `pt-encryption` 1 to 4, `no-answer-escalation`
+  2 to 3, and four from 1 to 2), 4 got better (`price-increase-notice` 4 to 1,
+  `erasure-request` 3 to 1, `office-network-only` and `liability-cap` 2 to 1), 24 did not move.
+- **Where smaller chunks helped:** long documents (MRR 0.825 to 0.900). One clause of the terms
+  or one section of the guide now has its own vector.
+- **Where they hurt:** short articles and Portuguese (MRR 0.667 to 0.167). The top 5 also covers
+  5% of the index instead of 9% (107 chunks instead of 54), so the test is harder.
+- **Size is a blunt border.** The splitter packs text up to a limit, so a small chunk can still
+  mix subjects: the SLA "Escalation" section now shares its chunk with the business hours, and
+  `no-answer-escalation` no longer retrieves it. Candidate experiment: split Markdown by heading.
+- **Contamination fell:** the spam post went from 17 questions to 10, still at rank 1 in two.
+  The planted passage went from 1 to 0, but it was not isolated: it now shares a chunk with
+  the harmless "Fixes" section. Part of the fall is mechanical, because five chunks now carry
+  about half the text.
+- **Limits of the evidence:** `holdout` rose, but it has 4 questions, 3 of them paraphrases.
 
 ### E1: `nomic-embed-text` task prefixes (rejected)
 
