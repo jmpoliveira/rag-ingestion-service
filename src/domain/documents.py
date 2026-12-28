@@ -42,7 +42,11 @@ class ParsedDocument:
 
 @dataclass(frozen=True, slots=True)
 class TextSpan:
-    """A piece of a page chosen by the chunker, before it gets an identity."""
+    """A piece of a page chosen by the chunker, before it gets an identity.
+
+    ``text`` may start with context the chunker added (the headings above the piece), so it is
+    not always a literal slice of the page; ``start_index`` is where the page's own text starts.
+    """
 
     page: int
     start_index: int

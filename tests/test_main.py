@@ -51,6 +51,18 @@ def test_build_inspect_targets_the_configured_collection():
     assert inspect._spec.collection == "tessera-kb"  # pyright: ignore[reportPrivateUsage]
 
 
+@pytest.mark.parametrize(
+    ("strategy", "fingerprint"),
+    [
+        ("recursive", "recursive:1000:200"),
+        ("heading", "heading:v1;recursive:1000:200"),
+        ("heading_context", "heading-context:v1;recursive:1000:200"),
+    ],
+)
+def test_the_chunk_strategy_selects_the_chunker(strategy: str, fingerprint: str):
+    assert main.build_chunker(settings(chunk_strategy=strategy)).fingerprint == fingerprint
+
+
 def test_help_needs_no_settings():
     # Arrange
     out = io.StringIO()

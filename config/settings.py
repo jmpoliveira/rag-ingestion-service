@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AppEnv = Literal["development", "test", "production"]
 Distance = Literal["cosine", "l2", "ip"]
+ChunkStrategy = Literal["recursive", "heading", "heading_context"]
 
 
 class Settings(BaseSettings):
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
     delete_missing: bool = True
 
     # --- Chunking ----------------------------------------------------------------------
+    # recursive: by length. heading: Markdown by section. heading_context: by section, with the
+    # path of headings at the start of every chunk. Other formats always use recursive.
+    chunk_strategy: ChunkStrategy = "recursive"
     chunk_size: int = Field(default=1000, ge=100, le=20_000)
     chunk_overlap: int = Field(default=200, ge=0)
 

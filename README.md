@@ -32,7 +32,7 @@ separate deployable).
    ([ADR 0004](docs/adr/0004-index-contract.md)).
 3. For each document, a **version** is computed from its content hash and the pipeline
    settings. If exactly that version is already in the index, nothing happens. Otherwise the
-   document is read, parsed, cleaned of hidden characters, chunked page by page, embedded in
+   document is read, parsed, cleaned of hidden characters, chunked (`CHUNK_STRATEGY`), embedded in
    batches, and written: new chunks first, the completion marker last, then the old version's
    chunks are deleted ([ADR 0003](docs/adr/0003-idempotent-incremental-ingestion.md)).
 4. Documents that left the folder are removed from the index (never when the folder is empty:

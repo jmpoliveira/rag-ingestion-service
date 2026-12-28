@@ -53,6 +53,12 @@ class IngestConfig:
     embedding_batch_size: int
 
 
+def pipeline_fingerprint(chunker: Chunker) -> str:
+    """Identifies the chunking and cleaning rules. The evals use it to prove that a collection
+    was built with the settings they are about to report."""
+    return f"{chunker.fingerprint};clean=v{CLEANING_VERSION}"
+
+
 class IngestDocument:
     def __init__(
         self,
@@ -79,7 +85,7 @@ class IngestDocument:
         """Everything besides the bytes that changes the chunks. Changing it re-ingests every
         document on the next sync. (The embedding model is not here: it is fixed per
         collection by the index contract, ADR 0004.)"""
-        return f"{self._chunker.fingerprint};clean=v{CLEANING_VERSION}"
+        return pipeline_fingerprint(self._chunker)
 
     async def execute(self, document: SourceDocument, index: VectorIndex) -> DocumentResult:
         with document_span(document.document_id, document.media_type, document.size_bytes) as span:

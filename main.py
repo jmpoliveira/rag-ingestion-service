@@ -17,10 +17,11 @@ from config.settings import Settings, get_settings
 from config.telemetry import setup_telemetry
 from src.application.ingest_document import IngestConfig, IngestDocument
 from src.application.inspect_index import InspectIndex
-from src.application.ports import DocumentParser, Embedder, VectorIndexProvider
+from src.application.ports import Chunker, DocumentParser, Embedder, VectorIndexProvider
 from src.application.reset_index import ResetIndex
 from src.application.sync_source import SyncSource
 from src.domain.index import IndexSpec
+from src.infrastructure.chunking.markdown import MarkdownHeadingChunker
 from src.infrastructure.chunking.recursive import RecursiveChunker
 from src.infrastructure.embeddings.ollama import create_ollama_embedder
 from src.infrastructure.embeddings.resilience import RetryingEmbedder, RetryPolicy
@@ -45,6 +46,17 @@ def build_embedder(settings: Settings) -> Embedder:
         max_delay_seconds=settings.embedding_retry_max_delay_seconds,
     )
     return RetryingEmbedder(embedder, policy)
+
+
+def build_chunker(settings: Settings) -> Chunker:
+    recursive = RecursiveChunker(
+        chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap
+    )
+    if settings.chunk_strategy == "recursive":
+        return recursive
+    return MarkdownHeadingChunker(
+        recursive, heading_context=settings.chunk_strategy == "heading_context"
+    )
 
 
 def build_index_spec(settings: Settings, embedder: Embedder) -> IndexSpec:
@@ -79,7 +91,7 @@ def build_sync(settings: Settings) -> SyncSource:
     ingest = IngestDocument(
         source,
         parsers,
-        RecursiveChunker(chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap),
+        build_chunker(settings),
         embedder,
         IngestConfig(
             collection=settings.chroma_collection,

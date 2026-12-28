@@ -16,7 +16,8 @@ reports with `--baseline`.
 | E1 | `EMBEDDING_DOCUMENT_PREFIX="search_document: "`, `EMBEDDING_QUERY_PREFIX="search_query: "` | The model was trained with them: MRR goes up, most on paraphrases | `tessera-kb-e1` |
 | E2 | `CHUNK_SIZE=500`, `CHUNK_OVERLAP=100` (on the E0/E1 winner) | Smaller chunks rank the right passage higher (evidence up), maybe at the cost of the multi-document case | same as the winner (chunking re-ingests by itself) |
 | E3 | Another embedding model (for example a multilingual one) | The Portuguese cases improve | new collection |
-| E4 | Split Markdown by heading and keep the title with each chunk (on `bge-m3`) | Whole sections, not arbitrary lengths: evidence and MRR go up on long documents | new collection |
+| E4a | `CHUNK_STRATEGY=heading`: one Markdown section per chunk (on `bge-m3`) | A vector per subject: MRR goes up on long documents | `tessera-kb-e4a` |
+| E4b | `CHUNK_STRATEGY=heading_context`: the same, with the path of headings on every chunk | Short sections get back the context they lose in E4a, most on direct questions | `tessera-kb-e4b` |
 
 ## Lessons so far
 
@@ -45,6 +46,24 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### E4: Markdown by heading (planned)
+
+Two variants, run separately so the effect of the cut and of the added context can be told
+apart. Everything else as in E3b (`bge-m3`, dataset v5, sizes 1000/200, k = 5). PDF and plain
+text have no headings and are cut as before.
+
+| | E3b | E4a, E4b |
+|---|---|---|
+| Chunks in the index | 54 | 101 |
+| Median chunk | 816 characters | 272 / 300 |
+
+Checked before the run: no evidence text is cut, and the planted paragraph of the October
+release notes is now alone in its section.
+
+**Rule, fixed before the run:** adopt a variant if its MRR reaches 0.898 (+0.03 over E3b), with
+no loss of hit@5 (98.2%) or evidence (98.2%) and no rise in contamination (35.1%). If both
+pass, the higher MRR wins; if they are within 0.01, the simpler one (E4a).
 
 ### E3b: both models on dataset v5 (`bge-m3` adopted, the baseline for E4 onwards)
 
