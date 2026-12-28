@@ -91,6 +91,7 @@ Clean Architecture, the same layering as ai-agent-service. Reasoning in [docs/ad
 | [0005](docs/adr/0005-retrieval-evals.md) | Retrieval evals over a public fictional corpus, published to Phoenix | A hand-written dataset is small; LLM-generated questions come later |
 | [0006](docs/adr/0006-observability.md) | Traces through the docker-env collector to Jaeger and Phoenix; no document text in spans | Large syncs make large traces |
 | [0007](docs/adr/0007-untrusted-content.md) | Documents are untrusted: remove hidden characters, never alter content; the agent defends at use; flag and quarantine proposed | Plain-language injections stay in the index until screening exists |
+| [0008](docs/adr/0008-chunk-by-heading.md) | Markdown is chunked by heading, with the path of headings on every chunk | Twice as many chunks and less text per result; a planted section is easier to retrieve |
 
 ## Quick start
 
@@ -125,7 +126,7 @@ Everything is in environment variables ([.env.example](.env.example)). Key point
 
 - **No hosts, ports or model names in code.** `SOURCE_DIR`, `OLLAMA_BASE_URL`,
   `EMBEDDING_MODEL`, `CHROMA_HOST` and `CHROMA_COLLECTION` are required.
-- **Chunking** (`CHUNK_SIZE`, `CHUNK_OVERLAP`) is part of each document's version: changing it
+- **Chunking** (`CHUNK_STRATEGY`, `CHUNK_SIZE`, `CHUNK_OVERLAP`) is part of each document's version: changing it
   re-ingests everything on the next sync, automatically.
 - **Embedding model, task prefixes and distance** are part of the collection's contract:
   changing them needs a new collection (or `make reset CONFIRM=yes`).
@@ -248,7 +249,7 @@ In order, following the agent's rule: **measure first, then protect, then add fe
 | --- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | 1   | **First baselines** ✅ E0 to E3 ([EXPERIMENTS.md](evals/EXPERIMENTS.md)): task prefixes and smaller chunks rejected, `bge-m3` adopted | Every later change needs a number to beat |
 | 2   | **Retrieval as an MCP tool** (`search_knowledge_base`, reading the index contract) and the agent's RAG step | The point of the index: the agent can finally answer from it          |
-| 3   | **Structure-aware chunking** for Markdown (by heading) and chunk context (title + section in each chunk)    | Usually the largest retrieval gain after prefixes; measured by step 1 |
+| 3   | **Structure-aware chunking** ✅ by heading, with the heading path ([ADR 0008](docs/adr/0008-chunk-by-heading.md)) | MRR 0.868 to 0.908 (E4) |
 | 4   | **Event-driven trigger** (worker + blob source + dead-letter queue, ADR 0002)                               | Ingestion as soon as a document changes; horizontal scaling           |
 | 5   | **Hybrid search and reranking** (BM25 + vectors, a cross-encoder)                                           | Exact terms (ids, error codes) that embeddings miss                   |
 | 6   | **More formats and OCR** (DOCX, HTML; OCR for scanned PDFs)                                                 | Real corpora are mixed                                                |
