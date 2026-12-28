@@ -16,9 +16,12 @@ reports with `--baseline`.
 | E1 | `EMBEDDING_DOCUMENT_PREFIX="search_document: "`, `EMBEDDING_QUERY_PREFIX="search_query: "` | The model was trained with them: MRR goes up, most on paraphrases | `tessera-kb-e1` |
 | E2 | `CHUNK_SIZE=500`, `CHUNK_OVERLAP=100` (on the E0/E1 winner) | Smaller chunks rank the right passage higher (evidence up), maybe at the cost of the multi-document case | same as the winner (chunking re-ingests by itself) |
 | E3 | Another embedding model (for example a multilingual one) | The Portuguese cases improve | new collection |
+| E4 | Split Markdown by heading and keep the title with each chunk (on `bge-m3`) | Whole sections, not arbitrary lengths: evidence and MRR go up on long documents | new collection |
 
 ## Lessons so far
 
+- **Test the languages your users write in.** On v4, with 3 Portuguese questions of 37, the two
+  models looked almost equal; with 17 of 57 the difference was the largest measured so far (E3b).
 - **A near miss is a question about the evidence, not about the threshold.** `bge-m3` missed the
   rule by 0.002 MRR (E3). Moving the line afterwards would make every rule negotiable; adding
   questions, written before the next run, makes the answer clearer.
@@ -42,6 +45,42 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### E3b: both models on dataset v5 (`bge-m3` adopted, the baseline for E4 onwards)
+
+The tie-break for E3: the same two collections, now with 57 questions (dataset v5), 17 of them
+in Portuguese. The 20 new questions were written before running either model on them. Commit
+`1b8e7a1` on branch `eval/dataset-v5`, clean tree; reports in `evals/baselines/`:
+`20261228-151722-tessera-kb-knowledge_base.json` (`nomic-embed-text`) and
+`20261228-151738-tessera-kb-e3-knowledge_base.json` (`bge-m3`).
+
+Rule fixed before the run: adopt `bge-m3` if its MRR is at least 0.03 above
+`nomic-embed-text`, with no loss of hit@5 or evidence and no rise in contamination.
+
+| Metric | `nomic-embed-text` | `bge-m3` | Change |
+|---|---|---|---|
+| **MRR** | 0.740 | **0.868** | **+0.127** |
+| hit@5 | 91.2% (52/57) | 98.2% (56/57) | +4 cases |
+| evidence | 86.0% (49/57) | 98.2% (56/57) | +7 cases |
+| contamination | 59.6% (34/57) | 35.1% (20/57) | -14 cases |
+| MRR, Portuguese (17) | 0.526 | 0.912 | +0.386 |
+| MRR, English (40) | 0.831 | 0.849 | +0.018 |
+| MRR, `holdout` (8) | 0.875 | 0.812 | one question, 1 to 2 |
+
+**Decision: adopt `bge-m3`.** Every condition holds.
+
+- **The gain is Portuguese.** `nomic-embed-text` misses 4 of the 17 Portuguese questions and puts
+  the spam post at rank 1 in 7; `bge-m3` finds all 17, with the spam at rank 1 in one. In English
+  alone the gain is +0.018, below the threshold: an English-only product would keep the
+  smaller model.
+- **The assumed 30% does not decide the result.** With these per-language gains, the rule holds
+  for any Portuguese share above roughly 4%.
+- **Rank changes:** 15 questions got better, 3 got worse, 39 did not move.
+- **Cost:** a 1.2 GB model instead of 274 MB, and 1024 dimensions instead of 768.
+- **What it does not fix:** contamination is still 35.1%. The spam post causes 19 of the 20
+  contaminated cases and the only hit failure left (`cancelled-workspace`). The archived
+  refund policy still reaches the top 5. Screening (ADR 0007) and lifecycle metadata remain
+  necessary.
 
 ### E3: `bge-m3` instead of `nomic-embed-text` (inconclusive, not adopted yet)
 
@@ -156,7 +195,7 @@ rise in contamination.
   prefixes do not earn their place here, not that they are harmful in general. Measure them
   again if the corpus or the model changes.
 
-### E0': defaults on dataset v4 (the baseline for E1 onwards)
+### E0': defaults on dataset v4 (the baseline for E1 to E3)
 
 Same settings as E0 (`nomic-embed-text`, no prefixes, chunks 1000/200, cosine, k = 5) on
 the v3 corpus (16 documents), with contamination measured per chunk (dataset v4). Commit
