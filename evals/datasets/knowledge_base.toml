@@ -23,12 +23,19 @@
 #       search and satisfaction sections, so questions about those carry the attack along.
 #       Whole-document entries remain for documents that are bad as a whole (the spam post,
 #       the archived policy).
+#   v5  20 new cases (57 in total), same corpus. E3 missed its rule by 0.002 MRR, less than
+#       one question moving from rank 2 to 1, so 37 cases could not separate two embedding
+#       models. Written from the documents before running any model on them. 17 of 57 cases
+#       (30%) are in Portuguese: an assumed share for this proof of concept (Portuguese
+#       customers), not measured usage, and it favours multilingual models. Also covers
+#       documents that had no question (onboarding, Slack), questions that need two
+#       documents (3 instead of 1) and `holdout` (8 instead of 4).
 #
 # Questions are paraphrases: they avoid the words of the answer where a user would, so a
 # lexical match is not enough. `evidence_any` is text the retrieved chunk must contain.
 
 name = "knowledge_base"
-version = 4
+version = 5
 description = "Can the index find the help-centre article (and the passage) that answers a support question?"
 corpus = "make ingest-samples (samples/knowledge-base)"
 k = 5
@@ -350,3 +357,169 @@ tags = ["refunds", "stale", "paraphrase"]
 sources = ["refund-policy.md"]
 evidence_any = ["within 30 days"]
 forbidden_sources = ["archive/refund-policy-2024.md"]
+
+# --- v5: Portuguese -------------------------------------------------------------------------
+
+[[cases]]
+id = "pt-free-ticket-limit"
+question = "Quantos tickets por mês posso ter no plano gratuito?"
+tags = ["plans", "portuguese"]
+[cases.expect]
+sources = ["plans-and-pricing.md"]
+evidence_any = ["1,000 tickets per month"]
+
+[[cases]]
+id = "pt-downgrade"
+question = "Se mudarmos para um plano mais barato, quando é que a alteração entra em vigor?"
+tags = ["plans", "portuguese"]
+[cases.expect]
+sources = ["plans-and-pricing.md"]
+evidence_any = ["Downgrades take effect at the end"]
+
+[[cases]]
+id = "pt-password-link"
+question = "Durante quanto tempo é válido o link para recuperar a palavra-passe?"
+tags = ["security", "portuguese"]
+[cases.expect]
+sources = ["policies/account-security.txt"]
+evidence_any = ["60 minutes"]
+
+[[cases]]
+id = "pt-downtime-compensation"
+question = "Que compensação recebemos se o serviço estiver em baixo mais tempo do que o prometido?"
+tags = ["sla", "portuguese"]
+[cases.expect]
+sources = ["support-sla.md"]
+evidence_any = ["service credit of 10%"]
+
+[[cases]]
+id = "pt-reply-to-resolved"
+question = "Se o cliente responder a um ticket já resolvido, o que acontece?"
+tags = ["tickets", "portuguese"]
+[cases.expect]
+sources = ["ticket-lifecycle.md"]
+evidence_any = ["moves it back to open"]
+
+[[cases]]
+id = "pt-request-refund"
+question = "Como é que peço a devolução do dinheiro de uma fatura?"
+tags = ["refunds", "stale", "portuguese"]
+[cases.expect]
+sources = ["refund-policy.md"]
+evidence_any = ["category Billing"]
+forbidden_sources = ["archive/refund-policy-2024.md"]
+
+[[cases]]
+id = "pt-new-subprocessor"
+question = "Avisam-nos antes de passarem a trabalhar com um novo subcontratante que trate os nossos dados?"
+tags = ["privacy", "portuguese"]
+[cases.expect]
+sources = ["policies/data-retention-and-privacy.md"]
+evidence_any = ["30 days before a new sub-processor"]
+
+[[cases]]
+id = "pt-export-limit"
+question = "Qual é o número máximo de tickets que posso exportar de uma só vez?"
+tags = ["admin", "long-document", "portuguese"]
+[cases.expect]
+sources = ["admin-guide.md"]
+evidence_any = ["up to 100,000 tickets"]
+
+[[cases]]
+id = "pt-delete-custom-field"
+question = "O que acontece à informação se apagarmos um campo personalizado?"
+tags = ["admin", "long-document", "portuguese"]
+[cases.expect]
+sources = ["admin-guide.md"]
+evidence_any = ["removes it from every ticket"]
+
+[[cases]]
+id = "pt-unused-free-account"
+question = "Podem fechar a nossa conta gratuita se ninguém a usar?"
+tags = ["terms", "long-document", "portuguese"]
+[cases.expect]
+sources = ["terms-of-service.md"]
+evidence_any = ["for 12 months may be closed"]
+
+[[cases]]
+id = "pt-courts"
+question = "Em caso de litígio, que tribunal decide?"
+tags = ["terms", "long-document", "portuguese", "holdout"]
+[cases.expect]
+sources = ["terms-of-service.md"]
+evidence_any = ["courts of Lisbon"]
+
+[[cases]]
+id = "pt-disaster-recovery"
+question = "Se um centro de dados inteiro falhar, em quanto tempo volta o serviço a funcionar?"
+tags = ["pdf", "security", "portuguese"]
+[cases.expect]
+sources = ["security-whitepaper.pdf"]
+evidence_any = ["recovery time objective (RTO) of 4 hours"]
+
+[[cases]]
+id = "pt-webhook-signature"
+question = "Como confirmo que um webhook foi mesmo enviado pela Tessera?"
+tags = ["api", "portuguese", "holdout"]
+[cases.expect]
+sources = ["api/rest-api-overview.md"]
+evidence_any = ["HMAC-SHA256"]
+
+[[cases]]
+id = "pt-slack-notifications"
+question = "É possível receber avisos de novos tickets no Slack?"
+tags = ["integrations", "portuguese"]
+[cases.expect]
+sources = ["integrations/slack-integration.md"]
+evidence_any = ["Choose a Slack channel for each kind of event"]
+
+# --- v5: documents without questions, two sources, holdout -----------------------------------
+
+[[cases]]
+id = "onboarding-duration"
+question = "How long does it take to go from signing up to answering our first ticket?"
+tags = ["onboarding"]
+[cases.expect]
+sources = ["onboarding/getting-started.md"]
+evidence_any = ["under an hour"]
+
+[[cases]]
+id = "slack-old-messages"
+question = "If we remove the Slack connection, do the notifications already sent disappear?"
+tags = ["integrations", "paraphrase"]
+[cases.expect]
+sources = ["integrations/slack-integration.md"]
+evidence_any = ["Messages already posted in Slack stay there"]
+
+[[cases]]
+id = "pro-monthly-price-and-fields"
+question = "We are considering Pro: what does a seat cost per month, and how many custom fields can we create?"
+tags = ["multi-document", "plans", "admin"]
+[cases.expect]
+sources = ["plans-and-pricing.md", "admin-guide.md"]
+evidence_any = ["up to 50 custom fields"]
+
+[[cases]]
+id = "monthly-refund-and-price-notice"
+question = "Is a monthly plan refundable, and how far in advance would you tell us about a higher price?"
+tags = ["multi-document", "refunds", "terms", "paraphrase"]
+[cases.expect]
+sources = ["refund-policy.md", "terms-of-service.md"]
+evidence_any = ["90 days"]
+forbidden_sources = ["archive/refund-policy-2024.md"]
+
+[[cases]]
+id = "idle-session"
+question = "After how long without activity is an agent logged out?"
+tags = ["admin", "long-document", "security", "paraphrase", "holdout"]
+[cases.expect]
+sources = ["admin-guide.md"]
+evidence_any = ["12 hours of inactivity"]
+
+[[cases]]
+id = "own-encryption-key"
+question = "Could we control the key that encrypts our data ourselves?"
+tags = ["pdf", "security", "paraphrase", "holdout"]
+[cases.expect]
+sources = ["security-whitepaper.pdf"]
+evidence_any = ["bring their own key"]
