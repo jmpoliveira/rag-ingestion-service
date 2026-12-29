@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
+from src.domain.audience import DEFAULT_SCOPE, SearchScope
 from src.domain.documents import (
     CollectionInfo,
     EmbeddedChunk,
@@ -118,7 +119,11 @@ class VectorIndex(Protocol):
         """Delete a document's chunks, except those of ``keep_version`` when given."""
         ...
 
-    async def search(self, vector: Sequence[float], k: int) -> Sequence[SearchHit]: ...
+    async def search(
+        self, vector: Sequence[float], k: int, scope: SearchScope = DEFAULT_SCOPE
+    ) -> Sequence[SearchHit]:
+        """The ``k`` nearest chunks inside ``scope``. Chunks outside it never take a place."""
+        ...
 
     async def get_chunks(self, document_id: str) -> Sequence[StoredChunk]:
         """Every chunk stored for one document, all versions, ordered by version and index."""

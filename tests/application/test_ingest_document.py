@@ -4,6 +4,7 @@ import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from src.application.ingest_document import IngestConfig, IngestDocument
+from src.domain.audience import EVERYTHING, Access, FolderRules, Status
 from src.domain.errors import (
     EmbeddingConfigError,
     EmbeddingError,
@@ -21,13 +22,14 @@ def _ingest(
     *,
     chunker: FakeChunker | None = None,
     batch_size: int = 2,
+    rules: FolderRules | None = None,
 ) -> IngestDocument:
     return IngestDocument(
         source,
         [FakeParser()],
         chunker or FakeChunker(),
         embedder or FakeEmbedder(),
-        IngestConfig(collection="kb", embedding_batch_size=batch_size),
+        IngestConfig("kb", batch_size, rules or FolderRules()),
     )
 
 
@@ -46,6 +48,46 @@ async def test_new_document_is_chunked_embedded_and_written_with_its_metadata():
     pages = sorted((c.chunk.chunk_index, c.chunk.page) for c in index.chunks.values())
     assert pages == [(0, 1), (1, 1), (2, 2)]
     assert {c.chunk.chunk_count for c in index.chunks.values()} == {3}
+
+
+async def test_archived_and_restricted_documents_are_indexed_but_not_found_by_default():
+    # Arrange
+    rules = FolderRules(archived=frozenset({"archive"}), restricted=frozenset({"internal"}))
+    text = b"refund rules"
+    source = FakeSource({"now.txt": text, "archive/old.txt": text, "HR/Internal/x.txt": text})
+    index = InMemoryIndex()
+    ingest = _ingest(source, rules=rules)
+
+    # Act
+    for document in await source.list_documents():
+        await ingest.execute(document, index)
+
+    # Assert
+    stored = {c.chunk.document_id: (c.chunk.status, c.chunk.access) for c in index.chunks.values()}
+    assert stored == {
+        "now.txt": (Status.CURRENT, Access.PUBLIC),
+        "archive/old.txt": (Status.ARCHIVED, Access.PUBLIC),
+        "HR/Internal/x.txt": (Status.CURRENT, Access.RESTRICTED),
+    }
+    question = await FakeEmbedder().embed_query("refund rules")
+    assert [hit.document_id for hit in await index.search(question, 5)] == ["now.txt"]
+    assert len(await index.search(question, 5, EVERYTHING)) == 3
+
+
+async def test_changing_the_folder_rules_classifies_the_documents_again():
+    # Arrange
+    source = FakeSource({"old/a.txt": b"text"})
+    index = InMemoryIndex()
+    document = source.describe("old/a.txt")
+    await _ingest(source).execute(document, index)
+
+    # Act
+    rules = FolderRules(archived=frozenset({"old"}))
+    result = await _ingest(source, rules=rules).execute(document, index)
+
+    # Assert
+    assert result.outcome is Outcome.INDEXED
+    assert [c.chunk.status for c in index.chunks.values()] == [Status.ARCHIVED]
 
 
 async def test_the_marker_chunk_is_written_last_and_old_versions_removed_after():

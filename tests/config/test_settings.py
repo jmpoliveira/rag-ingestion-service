@@ -44,6 +44,21 @@ def test_required_settings(missing: str, monkeypatch: pytest.MonkeyPatch):
         Settings(_env_file=None, **values)  # type: ignore[call-arg]
 
 
+def test_folder_rules_are_lists_of_names(monkeypatch: pytest.MonkeyPatch):
+    # Arrange
+    monkeypatch.setenv("ARCHIVED_FOLDERS", "Archive, old ,")
+
+    # Act / Assert
+    assert settings().archived_folders == {"archive", "old"}
+    assert settings().restricted_folders == {"internal"}
+
+
+@pytest.mark.parametrize("value", [" , ", "hr/internal", "hr\\internal"])
+def test_a_folder_rule_that_would_never_match_is_rejected(value: str):
+    with pytest.raises(ValidationError, match="folder names"):
+        settings(restricted_folders=value)
+
+
 def test_overlap_must_be_smaller_than_the_chunk():
     with pytest.raises(ValidationError, match="CHUNK_OVERLAP"):
         settings(chunk_size=500, chunk_overlap=500)

@@ -92,6 +92,7 @@ Clean Architecture, the same layering as ai-agent-service. Reasoning in [docs/ad
 | [0006](docs/adr/0006-observability.md) | Traces through the docker-env collector to Jaeger and Phoenix; no document text in spans | Large syncs make large traces |
 | [0007](docs/adr/0007-untrusted-content.md) | Documents are untrusted: remove hidden characters, never alter content; the agent defends at use; flag and quarantine proposed | Plain-language injections stay in the index until screening exists |
 | [0008](docs/adr/0008-chunk-by-heading.md) | Markdown is chunked by heading, with the path of headings on every chunk | Twice as many chunks and less text per result; a planted section is easier to retrieve |
+| [0009](docs/adr/0009-lifecycle-and-access-metadata.md) | Every chunk says if it is current, who may read it, and how to cite it; searches return current, public text by default | Existing collections must be rebuilt; a file in the wrong folder is classified wrongly |
 
 ## Quick start
 
@@ -130,6 +131,8 @@ Everything is in environment variables ([.env.example](.env.example)). Key point
   re-ingests everything on the next sync, automatically.
 - **Embedding model, task prefixes and distance** are part of the collection's contract:
   changing them needs a new collection (or `make reset CONFIRM=yes`).
+- **Archived and restricted documents** (`ARCHIVED_FOLDERS=archive`, `RESTRICTED_FOLDERS=internal`):
+  the folder decides; they are indexed, but normal searches leave them out ([ADR 0009](docs/adr/0009-lifecycle-and-access-metadata.md)).
 - **Limits**: `MAX_FILE_BYTES`, `MAX_PDF_PAGES`, `EMBEDDING_BATCH_SIZE`, `CHROMA_BATCH_SIZE`.
 - `DELETE_MISSING=false` keeps documents that left the folder.
 - `APP_ENV` selects the logging profile (`production` = JSON lines).
@@ -193,7 +196,11 @@ How to run and extend them: [evals/README.md](evals/README.md). The experiment p
   NFC-normalised and stripped of control, zero-width and bidi-override characters before
   indexing. **Prompt injection written in plain words stays in the text**, on purpose: content
   is never altered on a guess, and the consumer (the agent) treats retrieved text as data, as
-  it does with tool results. Flagging and quarantining suspicious documents is proposed.
+  it does with tool results. A detector was measured and did not meet its rule
+  ([S1](evals/EXPERIMENTS.md)), so nothing is screened.
+- **`restricted` hides, it does not authorise.** Normal searches never return those chunks, but
+  nothing decides yet who may read them, and whoever reaches Chroma directly reads everything.
+- **Personal data is not detected.** Do not index documents about real people yet.
 - The folder source never follows symlinks, ignores hidden files, re-checks every id against
   the folder (ids will come from events), and enforces size and page limits. Encrypted and
   corrupted PDFs are rejected per document.
@@ -241,18 +248,37 @@ experiments ([evals/EXPERIMENTS.md](evals/EXPERIMENTS.md)), and the traces in Ja
 Known limits: chunks never cross page boundaries; scanned PDFs have no text (no OCR); every
 sync hashes every file; documents are ingested one at a time.
 
+### What a production ingestion service needs
+
+| Concern | State |
+|---|---|
+| Only changed documents are processed; deleted ones leave the index | ✅ [ADR 0003](docs/adr/0003-idempotent-incremental-ingestion.md) |
+| Interrupted writes, retries, one bad file does not stop the others | ✅ [ADR 0001](docs/adr/0001-architecture.md), [0003](docs/adr/0003-idempotent-incremental-ingestion.md) |
+| Embedding model and chunking chosen by measurement | ✅ [EXPERIMENTS.md](evals/EXPERIMENTS.md) |
+| An index contract that readers can check; logs and traces | ✅ [ADR 0004](docs/adr/0004-index-contract.md), [0006](docs/adr/0006-observability.md) |
+| Hidden characters removed | ✅ [ADR 0007](docs/adr/0007-untrusted-content.md) |
+| Outdated documents left out; passages can be cited | ✅ [ADR 0009](docs/adr/0009-lifecycle-and-access-metadata.md) |
+| Access control | 🟡 restricted documents are left out for everybody; who may read them is step 3 |
+| Prompt injection written in plain words | 🟡 a local detector was measured and rejected (S1); a cloud one is on hold; the agent defends |
+| Personal data (PII) | ❌ step 4, required before any real document |
+| The same document under two names | ❌ both are indexed and can fill a top 5 with one text |
+| Two syncs at the same time | ❌ not tested; run one at a time |
+| Running the image | ❌ CI builds it, nobody has run it |
+
 ## Next steps
 
-In order, following the agent's rule: **measure first, then protect, then add features.**
+In order, following the agent's rule: **measure first, then protect, then add features.** Steps 3
+and 4 come before any document that is not invented.
 
-| #   | Step                                                                                                        | Why                                                                   |
-| --- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| 1   | **First baselines** ✅ E0 to E3 ([EXPERIMENTS.md](evals/EXPERIMENTS.md)): task prefixes and smaller chunks rejected, `bge-m3` adopted | Every later change needs a number to beat |
-| 2   | **Retrieval as an MCP tool** (`search_knowledge_base`, reading the index contract) and the agent's RAG step | The point of the index: the agent can finally answer from it          |
-| 3   | **Structure-aware chunking** ✅ by heading, with the heading path ([ADR 0008](docs/adr/0008-chunk-by-heading.md)) | MRR 0.868 to 0.908 (E4) |
-| 4   | **Event-driven trigger** (worker + blob source + dead-letter queue, ADR 0002)                               | Ingestion as soon as a document changes; horizontal scaling           |
-| 5   | **Hybrid search and reranking** (BM25 + vectors, a cross-encoder)                                           | Exact terms (ids, error codes) that embeddings miss                   |
-| 6   | **More formats and OCR** (DOCX, HTML; OCR for scanned PDFs)                                                 | Real corpora are mixed                                                |
-| 7   | **Metrics and a dashboard** (documents per outcome, embedding latency)                                      | Alerts on scheduled runs                                              |
-| 8   | **Access control metadata** (who may see a document, filtered at query time)                                | Required before indexing anything that is not public                  |
-| 9   | **pgvector adapter**, compared with Chroma by the evals                                                     | Transactions make the write protocol atomic                           |
+| # | Step | Why |
+|---|---|---|
+| 1 | **Baselines, embedding model, chunking and lifecycle** ✅ E0 to E5, ADRs 0008 and 0009 | Every later change needs a number to beat |
+| 2 | **Retrieval as an MCP tool** (`search_knowledge_base`, reading the index contract) and the agent's RAG step | The point of the index: the agent can finally answer from it |
+| 3 | **Access control**: groups on every chunk, compared with the identity of the person asking (ADR 0009, decision 6) | A user must never get, through the agent, a document they cannot open. Needs the identity to travel from the agent to the tool, so it follows step 2 |
+| 4 | **Personal data**: find it at ingestion, then reject, mask or restrict the document; an ADR, and a detector measured before it is adopted | GDPR; a vector index is one more copy of the data, also when someone asks for erasure |
+| 5 | **Duplicates and concurrent syncs**: report identical content under several ids; a lock per collection | Repeated text wastes the top k; two syncs can undo each other's work |
+| 6 | **Event-driven trigger** (worker + blob source + dead-letter queue, ADR 0002) | Ingestion as soon as a document changes; horizontal scaling |
+| 7 | **Hybrid search and reranking** (BM25 + vectors, a cross-encoder) | Exact terms (ids, error codes) that embeddings miss |
+| 8 | **More formats and OCR** (DOCX, HTML; OCR for scanned PDFs) | Real corpora are mixed |
+| 9 | **Metrics and a dashboard** (documents per outcome, embedding latency) | Alerts on scheduled runs |
+| 10 | **pgvector adapter**, compared with Chroma by the evals | Transactions make the write protocol atomic |

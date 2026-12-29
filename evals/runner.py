@@ -17,6 +17,7 @@ from opentelemetry import trace
 from evals.dataset import Case, Dataset
 from evals.graders import Check, Scores, grade
 from src.application.ports import Embedder, VectorIndex
+from src.domain.audience import DEFAULT_SCOPE, SearchScope
 from src.domain.documents import SearchHit, document_version
 from src.domain.errors import FatalError
 
@@ -51,11 +52,13 @@ class RetrievalEvalRunner:
         embedder: Embedder,
         index: VectorIndex,
         *,
+        scope: SearchScope = DEFAULT_SCOPE,
         on_record: Callable[[CaseRecord], None] | None = None,
     ) -> None:
         self._dataset = dataset
         self._embedder = embedder
         self._index = index
+        self._scope = scope
         self._on_record = on_record
 
     async def check_corpus(self) -> None:
@@ -105,7 +108,7 @@ class RetrievalEvalRunner:
         ) as span:
             try:
                 vector = await self._embedder.embed_query(case.question)
-                hits = tuple(await self._index.search(vector, k))
+                hits = tuple(await self._index.search(vector, k, self._scope))
             except FatalError as err:
                 raise EvalAbortedError(str(err)) from err
             scores, checks = grade(

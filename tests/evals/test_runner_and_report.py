@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import io
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -12,10 +13,12 @@ from evals.__main__ import EXIT_BELOW_THRESHOLD, EXIT_OK, EXIT_USAGE, RunOptions
 from evals.report import ReportError, load_report, render, summarise, write_report
 from evals.runner import EvalAbortedError, RetrievalEvalRunner
 from src.application.ingest_document import pipeline_fingerprint
+from src.domain.audience import DEFAULT_SCOPE, EVERYTHING, FolderRules, SearchScope
+from src.domain.documents import SearchHit
 from src.domain.errors import EmbeddingUnavailableError
 from src.domain.index import IndexSpec
 from tests.evals.helpers import case, dataset, filled_index, record
-from tests.fakes import FakeChunker, FakeEmbedder, InMemoryIndexProvider
+from tests.fakes import FakeChunker, FakeEmbedder, InMemoryIndex, InMemoryIndexProvider
 
 FILES = {
     "refunds.md": "refund within 30 days of purchase\nmonthly plans are not refunded",
@@ -67,9 +70,11 @@ async def test_pipeline_check_accepts_only_the_settings_the_index_was_built_with
     runner = RetrievalEvalRunner(DATA, FakeEmbedder(), index)
 
     # Act / Assert
-    await runner.check_pipeline(pipeline_fingerprint(FakeChunker()))  # must not raise
+    await runner.check_pipeline(
+        pipeline_fingerprint(FakeChunker(), FolderRules())
+    )  # must not raise
     with pytest.raises(EvalAbortedError, match="not indexed with the current chunking"):
-        await runner.check_pipeline(pipeline_fingerprint(FakeChunker("lines:v2")))
+        await runner.check_pipeline(pipeline_fingerprint(FakeChunker("lines:v2"), FolderRules()))
 
 
 async def test_an_unavailable_embedder_aborts_the_eval():
@@ -201,3 +206,24 @@ async def test_run_evals_with_no_matching_case_is_a_usage_error(tmp_path: Path):
 
     # Assert
     assert code == EXIT_USAGE
+
+
+async def test_the_runner_searches_the_scope_it_was_given():
+    # Arrange
+    class Recorder(InMemoryIndex):
+        scopes: ClassVar[list[SearchScope]] = []
+
+        async def search(
+            self, vector: Sequence[float], k: int, scope: SearchScope = DEFAULT_SCOPE
+        ) -> list[SearchHit]:
+            self.scopes.append(scope)
+            return []
+
+    index = Recorder()
+
+    # Act
+    await RetrievalEvalRunner(DATA, FakeEmbedder(), index).run(DATA.cases[:1])
+    await RetrievalEvalRunner(DATA, FakeEmbedder(), index, scope=EVERYTHING).run(DATA.cases[:1])
+
+    # Assert
+    assert index.scopes == [DEFAULT_SCOPE, EVERYTHING]

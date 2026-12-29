@@ -27,6 +27,7 @@ from src.application.ports import (
 )
 from src.application.reset_index import ResetIndex
 from src.application.sync_source import SyncSource
+from src.domain.audience import FolderRules
 from src.domain.index import IndexSpec
 from src.infrastructure.chunking.markdown import MarkdownHeadingChunker
 from src.infrastructure.chunking.recursive import RecursiveChunker
@@ -65,6 +66,10 @@ def build_chunker(settings: Settings) -> Chunker:
     return MarkdownHeadingChunker(
         recursive, heading_context=settings.chunk_strategy == "heading_context"
     )
+
+
+def build_folder_rules(settings: Settings) -> FolderRules:
+    return FolderRules(settings.archived_folders, settings.restricted_folders)
 
 
 def build_index_spec(settings: Settings, embedder: Embedder) -> IndexSpec:
@@ -123,6 +128,7 @@ def build_sync(settings: Settings) -> SyncSource:
         IngestConfig(
             collection=settings.chroma_collection,
             embedding_batch_size=settings.embedding_batch_size,
+            folder_rules=build_folder_rules(settings),
         ),
     )
     return SyncSource(

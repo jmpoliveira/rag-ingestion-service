@@ -72,7 +72,7 @@ class MarkdownHeadingChunker:
             prefix = " > ".join(section.path) + "\n\n" if self._context and section.path else ""
             for piece in self._splitter.split_text(page.text[start : section.end]):
                 position = -1 if piece.start_index < 0 else start + piece.start_index
-                yield TextSpan(page.number, position, prefix + piece.text)
+                yield TextSpan(page.number, position, prefix + piece.text, section.path)
 
 
 def _sections(text: str) -> Iterator[_Section]:

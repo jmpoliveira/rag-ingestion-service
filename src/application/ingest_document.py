@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from src.application.ports import Chunker, DocumentParser, DocumentSource, Embedder, VectorIndex
 from src.application.sanitization import CLEANING_VERSION, clean_document
@@ -27,13 +27,16 @@ from src.application.telemetry import (
     mark_error,
     stage_span,
 )
+from src.domain.audience import FolderRules
 from src.domain.documents import (
     Chunk,
     EmbeddedChunk,
     ParsedDocument,
     SourceDocument,
     chunk_id,
+    document_title,
     document_version,
+    section_name,
 )
 from src.domain.errors import (
     DocumentRejectedError,
@@ -50,12 +53,13 @@ logger = logging.getLogger(__name__)
 class IngestConfig:
     collection: str
     embedding_batch_size: int
+    folder_rules: FolderRules = field(default_factory=FolderRules)
 
 
-def pipeline_fingerprint(chunker: Chunker) -> str:
-    """Identifies the chunking and cleaning rules. The evals use it to prove that a collection
-    was built with the settings they are about to report."""
-    return f"{chunker.fingerprint};clean=v{CLEANING_VERSION}"
+def pipeline_fingerprint(chunker: Chunker, rules: FolderRules) -> str:
+    """Identifies the chunking, cleaning and classification rules. The evals use it to prove
+    that a collection was built with the settings they are about to report."""
+    return f"{chunker.fingerprint};clean=v{CLEANING_VERSION};{rules.fingerprint}"
 
 
 class IngestDocument:
@@ -84,7 +88,7 @@ class IngestDocument:
         """Everything besides the bytes that changes the chunks. Changing it re-ingests every
         document on the next sync. (The embedding model is not here: it is fixed per
         collection by the index contract, ADR 0004.)"""
-        return pipeline_fingerprint(self._chunker)
+        return pipeline_fingerprint(self._chunker, self._config.folder_rules)
 
     async def execute(self, document: SourceDocument, index: VectorIndex) -> DocumentResult:
         with document_span(document.document_id, document.media_type, document.size_bytes) as span:
@@ -150,6 +154,8 @@ class IngestDocument:
             spans = [piece for piece in self._chunker.split(parsed) if piece.text.strip()]
             span.set_attribute(ATTR_CHUNKS, len(spans))
         source = parsed.source
+        rules = self._config.folder_rules
+        title = document_title(source.document_id, (piece.headings for piece in spans))
         return [
             Chunk(
                 chunk_id=chunk_id(source.document_id, version, position),
@@ -162,6 +168,10 @@ class IngestDocument:
                 chunk_count=len(spans),
                 start_index=piece.start_index,
                 text=piece.text,
+                title=title,
+                section=section_name(title, piece.headings),
+                status=rules.status(source.document_id),
+                access=rules.access(source.document_id),
             )
             for position, piece in enumerate(spans)
         ]

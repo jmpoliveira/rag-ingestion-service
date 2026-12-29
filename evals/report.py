@@ -78,7 +78,8 @@ def render(
     lines = [
         f"Dataset {meta.get('dataset')} v{meta.get('dataset_version')} "
         f"({meta.get('dataset_fingerprint')}), collection {meta.get('collection')}, "
-        f"model {meta.get('embedding_model')}, k={k}",
+        f"model {meta.get('embedding_model')}, k={k}, "
+        f"scope: {meta.get('scope', 'everything')}",
         "",
         f"  cases          {summary.cases}",
         f"  pass rate      {summary.pass_rate:.0%}",

@@ -29,6 +29,7 @@ EVAL_COLLECTION=tessera-kb-e1 make eval     # measure another collection
 | `--output-dir DIR` | `evals/results` | Where the JSON report goes (git-ignored) |
 | `--fail-under RATE` | none | Exit 1 when the hit rate is below RATE, for a later CI gate |
 | `--publish` | off | Publish the report to Phoenix after writing it |
+| `--unfiltered` | off | Also search archived and restricted documents, as before ADR 0009 |
 | `--verbose` | off | Show the service logs |
 
 Exit codes: `0` done, `1` below `--fail-under`, `2` invalid options or settings, or the eval

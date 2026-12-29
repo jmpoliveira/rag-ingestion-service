@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import AnyHttpUrl, Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 AppEnv = Literal["development", "test", "production"]
 Distance = Literal["cosine", "l2", "ip"]
@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     # When a document disappears from the source, delete its chunks. Never applied when the
     # source is empty (a wrong path must not wipe the index).
     delete_missing: bool = True
+    # Folder names, at any level (comma-separated): what is inside is archived or restricted, and
+    # normal searches leave it out (ADR 0009).
+    archived_folders: Annotated[frozenset[str], NoDecode] = frozenset({"archive"})
+    restricted_folders: Annotated[frozenset[str], NoDecode] = frozenset({"internal"})
 
     # --- Chunking ----------------------------------------------------------------------
     # recursive: by length. heading: Markdown by section. heading_context: by section, with the
@@ -72,6 +76,17 @@ class Settings(BaseSettings):
     # Base URL of the collector; /v1/traces is appended. Read from OTEL_EXPORTER_OTLP_ENDPOINT.
     otel_exporter_otlp_endpoint: AnyHttpUrl | None = None
     otel_service_name: str | None = None
+
+    @field_validator("archived_folders", "restricted_folders", mode="before")
+    @classmethod
+    def _split_folders(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        names = frozenset(name.strip().lower() for name in value.split(",") if name.strip())
+        # A path would never match a folder name, and the documents in it would stay public.
+        if not names or any("/" in name or "\\" in name for name in names):
+            raise ValueError("must be folder names separated by commas, not paths")
+        return names
 
     @model_validator(mode="after")
     def _validate(self) -> Self:

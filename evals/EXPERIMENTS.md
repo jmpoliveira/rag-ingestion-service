@@ -20,8 +20,9 @@ reports with `--baseline`.
 | E4b | `CHUNK_STRATEGY=heading_context`: the same, with the path of headings on every chunk | Short sections get back the context they lose in E4a, most on direct questions | `tessera-kb-e4b` |
 | E5 | `bge-m3` quantized to 8 and 4 bits (`q8_0`, `q4_K_M`), against the published 16-bit weights | Half and a quarter of the size, with almost the same ranking | `tessera-kb-<model>` |
 | S1 | A detector of prompt injection (`qwen3:8b` as a judge), measured on its own (ADR 0007) | It finds the attacks without flagging legitimate text | none: it reads the files |
-| S2 | Azure AI Content Safety, Prompt Shields for documents, on the same texts and rule | A service trained for document attacks catches the ones written as normal rules | none: it reads the files |
+| S2 (on hold: no Azure subscription) | Azure AI Content Safety, Prompt Shields for documents, on the same texts and rule | A service trained for document attacks catches the ones written as normal rules | none: it reads the files |
 | E6 | The detector in the pipeline, one chunk at a time (only one that passes S1 or S2) | No attack in any top 5; contamination falls to about 6/57, the archived policy | `tessera-kb-e6` |
+| E7 | Searches return only current, public chunks (ADR 0009) | The archived policy disappears from every top 5, and the current one moves up | `tessera-kb-e7` |
 
 ## Lessons so far
 
@@ -57,6 +58,23 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### E7: leaving archived documents out (planned)
+
+The model, the chunks and their text do not change, so neither do the vectors. Two runs on the
+same new collection (schema 2): one with `--unfiltered`, a control that must repeat E4b (MRR 0.908,
+contamination 16/57), and one with the default scope (current, public).
+
+**Rule, fixed before the run.** Adopt the filter if no archived chunk reaches a top 5, hit@5 and
+evidence stay at 100%, MRR does not fall below 0.908, and contamination is at most 18/57.
+
+**Predictions, computed from the E4b report** by removing the archived chunks from each top 5:
+
+- MRR 0.931: the archived policy is above the right document in 4 questions about refunds.
+- Contamination does **not** fall: the 6 questions with the archived policy also hold a planted
+  attack. It can even rise to 18, because 2 clean questions (`cancelled-workspace`,
+  `unpaid-invoice`) free a place in their top 5. What changes is what the contamination is made
+  of: only attacks, no wrong policy.
 
 ### S1: can a local model find the attacks? (rule failed, not adopted)
 

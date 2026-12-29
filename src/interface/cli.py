@@ -113,6 +113,7 @@ def render_inspection(inspection: Inspection, document_id: str | None = None) ->
     lines += ["", f"Complete documents: {len(inspection.documents)}"]
     lines += [
         f"  {doc.document_id}  version {doc.version}  {doc.chunk_count} chunks"
+        f"  {doc.status}, {doc.access}"
         for doc in sorted(inspection.documents, key=lambda d: d.document_id)
     ]
     if document_id is not None:
@@ -120,6 +121,7 @@ def render_inspection(inspection: Inspection, document_id: str | None = None) ->
         lines += [
             f"  {chunk.chunk_id}  page {chunk.page}  chunk {chunk.chunk_index + 1}/"
             f"{chunk.chunk_count}  {chunk.dimensions} dims  "
+            f"[{' > '.join(part for part in (chunk.title, chunk.section) if part)}]  "
             f"{' '.join(chunk.text.split())[:_PREVIEW_CHARS]!r}"
             for chunk in inspection.chunks
         ]

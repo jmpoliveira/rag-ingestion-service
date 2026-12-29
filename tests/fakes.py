@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
+from src.domain.audience import DEFAULT_SCOPE, SearchScope
 from src.domain.documents import (
     CollectionInfo,
     EmbeddedChunk,
@@ -135,7 +136,12 @@ class InMemoryIndex:
         return sorted(
             (
                 IndexedDocument(
-                    c.chunk.document_id, c.chunk.version, c.chunk.content_hash, c.chunk.chunk_count
+                    c.chunk.document_id,
+                    c.chunk.version,
+                    c.chunk.content_hash,
+                    c.chunk.chunk_count,
+                    c.chunk.status.value,
+                    c.chunk.access.value,
                 )
                 for c in self.chunks.values()
                 if c.chunk.chunk_index == 0
@@ -159,11 +165,18 @@ class InMemoryIndex:
             if c.chunk.document_id != document_id or c.chunk.version == keep_version
         }
 
-    async def search(self, vector: Sequence[float], k: int) -> list[SearchHit]:
+    async def search(
+        self, vector: Sequence[float], k: int, scope: SearchScope = DEFAULT_SCOPE
+    ) -> list[SearchHit]:
         def distance(item: EmbeddedChunk) -> float:
             return 1.0 - sum(a * b for a, b in zip(vector, item.vector, strict=False))
 
-        ranked = sorted(self.chunks.values(), key=distance)[:k]
+        allowed = [
+            c
+            for c in self.chunks.values()
+            if c.chunk.status in scope.statuses and c.chunk.access in scope.access
+        ]
+        ranked = sorted(allowed, key=distance)[:k]
         return [
             SearchHit(
                 c.chunk.chunk_id, c.chunk.document_id, c.chunk.page, c.chunk.text, distance(c)

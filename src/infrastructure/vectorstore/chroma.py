@@ -8,9 +8,10 @@ embedding models in the image).
   function, so Chroma never downloads or runs a model of its own.
 - Chroma's anonymous product telemetry is switched off.
 
-Chunk metadata (the per-chunk part of the index contract, schema version 1): ``document_id``,
+Chunk metadata (the per-chunk part of the index contract, schema version 2): ``document_id``,
 ``media_type``, ``content_hash``, ``version``, ``page``, ``chunk_index``, ``chunk_count``,
-``start_index``. The chunk text is stored as the Chroma document.
+``start_index``, ``title``, ``section``, ``status``, ``access``. The chunk text
+is stored as the Chroma document.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from chromadb.api.models.AsyncCollection import (  # pyright: ignore[reportMissi
 from chromadb.config import Settings as ChromaSettings
 from chromadb.errors import ChromaError, NotFoundError, UniqueConstraintError
 
+from src.domain.audience import DEFAULT_SCOPE, SearchScope
 from src.domain.documents import (
     CollectionInfo,
     EmbeddedChunk,
@@ -88,11 +90,14 @@ class ChromaVectorIndex:
             where = {"$and": [where, {"version": {"$ne": keep_version}}]}
         await _call(self._collection.delete(where=where))
 
-    async def search(self, vector: Sequence[float], k: int) -> list[SearchHit]:
+    async def search(
+        self, vector: Sequence[float], k: int, scope: SearchScope = DEFAULT_SCOPE
+    ) -> list[SearchHit]:
         result = await _call(
             self._collection.query(
                 query_embeddings=[list(vector)],
                 n_results=k,
+                where=_scope_filter(scope),
                 include=["documents", "metadatas", "distances"],
             )
         )
@@ -107,6 +112,8 @@ class ChromaVectorIndex:
                 page=_int(meta.get("page")),
                 text=text or "",
                 distance=float(distance),
+                title=str(meta.get("title", "")),
+                section=str(meta.get("section", "")),
             )
             for chunk_id, text, meta, distance in zip(
                 ids, documents, metadatas, distances, strict=True
@@ -134,6 +141,8 @@ class ChromaVectorIndex:
                 chunk_count=_int(meta.get("chunk_count")),
                 text=text or "",
                 dimensions=len(vector) if vector is not None else 0,
+                title=str(meta.get("title", "")),
+                section=str(meta.get("section", "")),
             )
             for chunk_id, meta, text, vector in zip(
                 result["ids"], metadatas, documents, vectors, strict=True
@@ -243,6 +252,21 @@ def _metadata(item: EmbeddedChunk) -> dict[str, str | int]:
         "chunk_index": chunk.chunk_index,
         "chunk_count": chunk.chunk_count,
         "start_index": chunk.start_index,
+        "title": chunk.title,
+        "section": chunk.section,
+        "status": chunk.status.value,
+        "access": chunk.access.value,
+    }
+
+
+def _scope_filter(scope: SearchScope) -> dict[str, Any]:
+    """Applied by Chroma during the search, so a chunk outside the scope never takes one of the
+    k places. ``$in`` also leaves out a chunk without the field: unknown is not allowed."""
+    return {
+        "$and": [
+            {"status": {"$in": sorted(status.value for status in scope.statuses)}},
+            {"access": {"$in": sorted(access.value for access in scope.access)}},
+        ]
     }
 
 
@@ -259,6 +283,8 @@ def _indexed_document(meta: Mapping[str, object] | None) -> IndexedDocument | No
         version=version,
         content_hash=str(values.get("content_hash", "")),
         chunk_count=_int(values.get("chunk_count")),
+        status=str(values.get("status", "")),
+        access=str(values.get("access", "")),
     )
 
 
