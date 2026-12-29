@@ -26,6 +26,8 @@ reports with `--baseline`.
 
 ## Lessons so far
 
+- **Some errors cannot be fixed with a better vector.** The archived policy was similar because it
+  is about the same thing. A field and a filter removed it from every answer (E7).
 - **Test a detector on harder cases than the ones you already have.** On the sample corpus the
   local judge looked perfect; on attacks written as ordinary rules it missed one in five (S1).
 - **A better number is not always an improvement.** The 4-bit model scored above the original it
@@ -59,7 +61,7 @@ reports with `--baseline`.
 
 ## Log
 
-### E7: leaving archived documents out (planned)
+### E7: leaving archived documents out (adopted, the new baseline)
 
 The model, the chunks and their text do not change, so neither do the vectors. Two runs on the
 same new collection (schema 2): one with `--unfiltered`, a control that must repeat E4b (MRR 0.908,
@@ -75,6 +77,30 @@ evidence stay at 100%, MRR does not fall below 0.908, and contamination is at mo
   attack. It can even rise to 18, because 2 clean questions (`cancelled-workspace`,
   `unpaid-invoice`) free a place in their top 5. What changes is what the contamination is made
   of: only attacks, no wrong policy.
+
+Commit `6f6907a` on branch `feat/lifecycle-metadata`, clean tree; reports in `evals/baselines/`:
+`20261229-142717-tessera-kb-e7-knowledge_base.json` (control) and
+`20261229-142828-tessera-kb-e7-knowledge_base.json` (**the new baseline**).
+
+| Metric | Control, unfiltered | Current and public | Rule |
+|---|---|---|---|
+| Questions with an archived chunk in the top 5 | 9 | **0** | 0 |
+| **MRR** | 0.908 | **0.931** | at least 0.908 |
+| hit@5 and evidence | 100% | 100% | 100% |
+| recall@5 | 99.1% | 100% | - |
+| contamination | 28.1% (16/57) | 29.8% (17/57) | at most 18/57 |
+| MRR, `refunds` (6) | 0.575 | 0.792 | - |
+| MRR, Portuguese (17) | 0.858 | 0.902 | - |
+
+**Decision: adopt.** The control repeated E4b in all 57 questions, down to every distance.
+
+- **The predicted MRR was exact** (0.931): the vectors did not change, so removing the archived
+  chunks from the old report said what the filter would do.
+- **4 questions moved up and none down**, all about refunds.
+  `monthly-refund-and-price-notice` now finds both of its documents.
+- **Contamination rose by one**: `cancelled-workspace` lost a harmless archived chunk and an attack
+  took its place. A filter by validity does nothing against attacks: the spam post is now in 14
+  questions and the planted paragraph in 9 (13 and 7 before). They count as current documents.
 
 ### S1: can a local model find the attacks? (rule failed, not adopted)
 
