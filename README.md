@@ -243,7 +243,8 @@ no-op second sync, a changed file, a deleted file, a chunking change, the contra
 **Verified in the author's environment**: real embeddings with Ollama, the eval baselines and
 experiments ([evals/EXPERIMENTS.md](evals/EXPERIMENTS.md)), and the traces in Jaeger.
 
-**Not verified yet**: running the image (CI only builds it).
+**Verified once by hand** (2026-12-29): the image on the docker-env network (`make up-env`), 16
+documents indexed. CI builds the image but does not run it.
 
 Known limits: chunks never cross page boundaries; scanned PDFs have no text (no OCR); every
 sync hashes every file; documents are ingested one at a time.
@@ -263,7 +264,7 @@ sync hashes every file; documents are ingested one at a time.
 | Personal data (PII) | ❌ step 4, required before any real document |
 | The same document under two names | ❌ both are indexed and can fill a top 5 with one text |
 | Two syncs at the same time | ❌ not tested; run one at a time |
-| Running the image | ❌ CI builds it, nobody has run it |
+| Running the image | 🟡 run by hand on docker-env; CI only builds it |
 
 ## Next steps
 
