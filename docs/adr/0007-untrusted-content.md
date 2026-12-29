@@ -46,6 +46,8 @@ The natural first idea is to detect injections here and remove them, so that the
    leaves the machine and no account is needed. It is measured on its own first (S1 in
    `evals/EXPERIMENTS.md`) and enters the pipeline only if it meets a rule fixed before the
    run. The fallback is Azure AI Content Safety Prompt Shields, behind the same port.
+   **It did not meet the rule** (S1: 16 of 20 attacks caught, 18 needed), so nothing is
+   screened yet; the fallback is measured next.
 
 ## Alternatives considered
 
