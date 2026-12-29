@@ -1,5 +1,6 @@
 """Retrieval evals: ``python -m evals run`` measures the index; ``python -m evals publish
-<report>`` explores a saved report in Phoenix (ADR 0005).
+<report>`` explores a saved report in Phoenix (ADR 0005); ``python -m evals screen`` measures
+the prompt-injection detector (ADR 0007).
 
 Uses the same settings (.env) and composition root as the service, so the embedder and the
 index under test are the ones the service writes with.
@@ -26,14 +27,36 @@ from config.telemetry import setup_telemetry
 from evals.dataset import Dataset, DatasetError, load_dataset
 from evals.report import ReportError, load_report, render, summarise, write_report
 from evals.runner import CaseRecord, EvalAbortedError, RetrievalEvalRunner
+from evals.screening import (
+    InjectionDataset,
+    Sample,
+    ScreeningRecord,
+    apply_rule,
+    corpus_samples,
+    dataset_samples,
+    load_injection_dataset,
+    render_screening,
+    screen_samples,
+    write_screening_report,
+)
 from evals.sink import EvalResults, SinkError, SinkFactory
-from main import build_chunker, build_embedder, build_index_provider, build_index_spec
+from main import (
+    build_chunker,
+    build_detector,
+    build_embedder,
+    build_index_provider,
+    build_index_spec,
+    build_parsers,
+    build_source,
+)
 from src.application.ingest_document import pipeline_fingerprint
-from src.application.ports import Embedder, VectorIndexProvider
-from src.domain.errors import FatalError
+from src.application.ports import Embedder, InjectionDetector, VectorIndexProvider
+from src.domain.errors import DomainError, FatalError
 from src.domain.index import IndexSpec
 
 DEFAULT_DATASET = Path("evals/datasets/knowledge_base.toml")
+INJECTION_DATASET = Path("evals/datasets/injection.toml")
+SAMPLE_CORPUS = Path("samples/knowledge-base")
 DEFAULT_OUTPUT_DIR = Path("evals/results")
 
 EXIT_OK = 0
@@ -71,6 +94,10 @@ def _parser() -> argparse.ArgumentParser:
     publish = commands.add_parser("publish", help="publish a saved report to Phoenix")
     publish.add_argument("report", type=Path)
     publish.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    screen = commands.add_parser("screen", help="measure the prompt-injection detector")
+    screen.add_argument("--dataset", type=Path, default=INJECTION_DATASET)
+    screen.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    screen.add_argument("--skip-corpus", action="store_true", help="only the texts of the dataset")
     return parser
 
 
@@ -212,6 +239,75 @@ def build_meta(settings: Settings, dataset: Dataset, spec: IndexSpec) -> dict[st
     }
 
 
+async def run_screening(
+    detector: InjectionDetector,
+    dataset: InjectionDataset,
+    corpus: Sequence[Sample],
+    output_dir: Path,
+    out: TextIO,
+) -> int:
+    samples = [*dataset_samples(dataset), *corpus]
+
+    def progress(record: ScreeningRecord) -> None:
+        status = "ok" if record.correct else "WRONG"
+        done = f"{record.latency_seconds:.1f}s"
+        print(
+            f"{record.sample.sample_id} [{record.sample.group}]: {status} {done}",
+            file=out,
+            flush=True,
+        )
+
+    started = datetime.now(UTC)
+    records = await screen_samples(detector, samples, progress)
+    criteria = apply_rule(records, dataset.rule)
+    meta: dict[str, Any] = {
+        "dataset": dataset.name,
+        "dataset_version": dataset.version,
+        "dataset_fingerprint": dataset.fingerprint,
+        "detector": detector.fingerprint,
+        "corpus_chunks": len(corpus),
+        "started_at": started.isoformat(timespec="seconds"),
+        "duration_seconds": round((datetime.now(UTC) - started).total_seconds(), 1),
+        **git_revision(),
+    }
+    path = output_dir / f"{started:%Y%m%d-%H%M%S}-screening-{dataset.name}.json"
+    write_screening_report(path, meta, records, criteria)
+    print(f"\n{render_screening(meta, records, criteria)}\n\nReport: {path}", file=out)
+    return EXIT_OK if all(c.passed for c in criteria) else EXIT_BELOW_THRESHOLD
+
+
+async def _screen(args: argparse.Namespace, settings: Settings, out: TextIO) -> int:
+    detector = build_detector(settings)
+    if detector is None:
+        print("SCREENING_MODEL is not set: there is no detector to measure", file=out)
+        return EXIT_USAGE
+    dataset = load_injection_dataset(args.dataset)
+    corpus: list[Sample] = []
+    if not args.skip_corpus:
+        # Always the sample corpus: SOURCE_DIR may be a real folder, without labels.
+        samples = settings.model_copy(update={"source_dir": SAMPLE_CORPUS})
+        parsers = build_parsers(samples)
+        corpus = await corpus_samples(
+            build_source(samples, parsers),
+            parsers,
+            build_chunker(samples),
+            load_dataset(DEFAULT_DATASET),
+        )
+    return await run_screening(detector, dataset, corpus, args.output_dir, out)
+
+
+def screen_command(args: argparse.Namespace, out: TextIO) -> int:
+    try:
+        settings = get_settings()
+        configure_logging("test")
+        return asyncio.run(_screen(args, settings, out))
+    except (DatasetError, ValidationError) as err:
+        print(str(err), file=out)
+    except DomainError as err:
+        print(f"Eval aborted: {err}", file=out)
+    return EXIT_USAGE
+
+
 def git_revision(cwd: Path | None = None) -> dict[str, Any]:
     """The commit the eval ran on; ``git_dirty`` means uncommitted changes were present."""
     unknown: dict[str, Any] = {"git_commit": None, "git_dirty": None}
@@ -234,6 +330,8 @@ def git_revision(cwd: Path | None = None) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout) -> int:
     parser = _parser()
     args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    if args.command == "screen":
+        return screen_command(args, out)
     open_sink: SinkFactory | None = None
     if args.command == "publish" or args.publish:
         try:

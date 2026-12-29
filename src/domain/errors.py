@@ -42,6 +42,19 @@ class EmbeddingConfigError(EmbeddingError, FatalError):
     """Unknown model or rejected credentials: a configuration problem."""
 
 
+class ScreeningError(DomainError):
+    """The injection detector could not judge this text. Unknown is not clean: the caller must
+    not treat it as a negative verdict."""
+
+
+class ScreeningUnavailableError(ScreeningError, FatalError):
+    """The detector cannot be reached, or failed on its side."""
+
+
+class ScreeningConfigError(ScreeningError, FatalError):
+    """Unknown model or rejected credentials: a configuration problem."""
+
+
 class VectorIndexError(DomainError):
     """The vector store rejected an operation for one document."""
 

@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from src.application.ports import Chunker, DocumentParser, DocumentSource, Embedder, VectorIndex
-from src.application.sanitization import CLEANING_VERSION, clean_text
+from src.application.sanitization import CLEANING_VERSION, clean_document
 from src.application.telemetry import (
     ATTR_CHUNKS,
     ATTR_DIMENSIONS,
@@ -30,7 +30,6 @@ from src.application.telemetry import (
 from src.domain.documents import (
     Chunk,
     EmbeddedChunk,
-    Page,
     ParsedDocument,
     SourceDocument,
     chunk_id,
@@ -144,8 +143,7 @@ class IngestDocument:
         with stage_span("parse") as span:
             parsed = await parser.parse(document, data)
             span.set_attribute(ATTR_PAGES, len(parsed.pages))
-        pages = tuple(Page(page.number, clean_text(page.text)) for page in parsed.pages)
-        return ParsedDocument(document, pages)
+        return clean_document(parsed)
 
     def _chunk(self, parsed: ParsedDocument, version: str) -> list[Chunk]:
         with stage_span("chunk") as span:

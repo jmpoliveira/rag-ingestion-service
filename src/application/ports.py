@@ -22,6 +22,7 @@ from src.domain.documents import (
     TextSpan,
 )
 from src.domain.index import IndexSpec
+from src.domain.screening import Screening
 
 
 class DocumentSource(Protocol):
@@ -86,6 +87,22 @@ class Embedder(Protocol):
         ...
 
     async def embed_query(self, text: str) -> Sequence[float]: ...
+
+
+class InjectionDetector(Protocol):
+    """Judges whether a text tries to give orders to the AI that will read it (ADR 0007)."""
+
+    @property
+    def fingerprint(self) -> str:
+        """Identifies the detector and its version: another detector, another verdict."""
+        ...
+
+    async def screen(self, text: str) -> Screening:
+        """Raises:
+        ScreeningError: no usable verdict for this text. Never report it as clean.
+        ScreeningUnavailableError, ScreeningConfigError: stop the run.
+        """
+        ...
 
 
 class VectorIndex(Protocol):
