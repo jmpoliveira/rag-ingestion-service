@@ -52,8 +52,12 @@ reports with `--baseline`.
 
 ### E5: quantization of `bge-m3` (planned)
 
-The same model in three precisions: 16 bits (as published on Ollama), 8 bits and 4 bits, both
-made locally with `ollama create --quantize`. Everything else as in E4b. The documents are
+The same model in three precisions: 16 bits (`bge-m3`, as published on Ollama), 8 bits and 4
+bits (`Q8_0` and `Q4_K_M` from `hf.co/gpustack/bge-m3-GGUF`). Building them locally was the first
+plan, but `ollama create --quantize` no longer accepts a model that is already GGUF, which is
+what `ollama pull` downloads. Because the conversion is not the same one, a bad result would
+have to be checked against the 16-bit file of that repository before blaming precision.
+Everything else as in E4b. The documents are
 embedded again with each version, so questions and documents always use the same weights.
 
 The 16-bit run is a control: it repeats E4b in a new collection and must give the same MRR
@@ -64,8 +68,8 @@ counts as equivalent if MRR stays at 0.898 or more (at most 0.01 lost, about one
 hit@5 and evidence stay at 100%, and contamination rises by one case at most (17/57).
 
 **Whatever the result, the default stays at 16 bits.** The model is small, and the quantized
-versions exist only where someone builds them: `ollama pull` would not find them. An equivalent
-version becomes a documented option for machines with little memory.
+files come from a third party, not from the Ollama library. An equivalent version becomes a
+documented option for machines with little memory.
 
 ### E4: Markdown by heading (E4b adopted, the new baseline)
 
