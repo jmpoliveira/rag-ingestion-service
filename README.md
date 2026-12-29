@@ -272,7 +272,7 @@ and 4 come before any document that is not invented.
 
 | # | Step | Why |
 |---|---|---|
-| 1 | **Baselines, embedding model, chunking and lifecycle** ✅ E0 to E5, ADRs 0008 and 0009 | Every later change needs a number to beat |
+| 1 | **Baselines, embedding model, chunking and lifecycle** ✅ E0 to E5 and E7, ADRs 0008 and 0009: MRR 0.931 | Every later change needs a number to beat |
 | 2 | **Retrieval as an MCP tool** (`search_knowledge_base`, reading the index contract) and the agent's RAG step | The point of the index: the agent can finally answer from it |
 | 3 | **Access control**: groups on every chunk, compared with the identity of the person asking (ADR 0009, decision 6) | A user must never get, through the agent, a document they cannot open. Needs the identity to travel from the agent to the tool, so it follows step 2 |
 | 4 | **Personal data**: find it at ingestion, then reject, mask or restrict the document; an ADR, and a detector measured before it is adopted | GDPR; a vector index is one more copy of the data, also when someone asks for erasure |

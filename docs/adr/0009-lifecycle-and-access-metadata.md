@@ -66,4 +66,5 @@ the index contract (ADR 0004), and after that every change to it needs two repos
 - `title` and `section` come from the document, so they are as untrusted as its text (ADR 0007):
   the agent must treat a citation as data too.
 - PDF and plain text have no headings: they are cited by file name and page.
-- The effect on retrieval is measured in E7 (`evals/EXPERIMENTS.md`).
+- Measured in E7 (`evals/EXPERIMENTS.md`): no archived chunk in any top 5, MRR from 0.908 to 0.931.
+  Attacks take some of the freed places (contamination from 16 to 17 of 57).
