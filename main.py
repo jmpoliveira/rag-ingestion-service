@@ -17,7 +17,14 @@ from config.settings import Settings, get_settings
 from config.telemetry import setup_telemetry
 from src.application.ingest_document import IngestConfig, IngestDocument
 from src.application.inspect_index import InspectIndex
-from src.application.ports import Chunker, DocumentParser, Embedder, VectorIndexProvider
+from src.application.ports import (
+    Chunker,
+    DocumentParser,
+    DocumentSource,
+    Embedder,
+    InjectionDetector,
+    VectorIndexProvider,
+)
 from src.application.reset_index import ResetIndex
 from src.application.sync_source import SyncSource
 from src.domain.index import IndexSpec
@@ -27,6 +34,7 @@ from src.infrastructure.embeddings.ollama import create_ollama_embedder
 from src.infrastructure.embeddings.resilience import RetryingEmbedder, RetryPolicy
 from src.infrastructure.parsing.pdf import PdfParser
 from src.infrastructure.parsing.text import TextParser
+from src.infrastructure.screening.ollama import create_ollama_detector
 from src.infrastructure.sources.folder import DEFAULT_MEDIA_TYPES, FolderDocumentSource
 from src.infrastructure.vectorstore.chroma import ChromaIndexProvider
 from src.interface.cli import EXIT_USAGE, build_parser, run_cli
@@ -79,14 +87,33 @@ def build_index_provider(settings: Settings) -> VectorIndexProvider:
     )
 
 
-def build_sync(settings: Settings) -> SyncSource:
-    parsers: list[DocumentParser] = [PdfParser(max_pages=settings.max_pdf_pages), TextParser()]
+def build_detector(settings: Settings) -> InjectionDetector | None:
+    """None when no screening model is configured."""
+    if settings.screening_model is None:
+        return None
+    return create_ollama_detector(
+        base_url=str(settings.ollama_base_url),
+        model=settings.screening_model,
+        timeout_seconds=settings.screening_timeout_seconds,
+    )
+
+
+def build_parsers(settings: Settings) -> list[DocumentParser]:
+    return [PdfParser(max_pages=settings.max_pdf_pages), TextParser()]
+
+
+def build_source(settings: Settings, parsers: Sequence[DocumentParser]) -> DocumentSource:
     supported = {media for parser in parsers for media in parser.media_types}
-    source = FolderDocumentSource(
+    return FolderDocumentSource(
         settings.source_dir,
         media_types={k: v for k, v in DEFAULT_MEDIA_TYPES.items() if v in supported},
         max_file_bytes=settings.max_file_bytes,
     )
+
+
+def build_sync(settings: Settings) -> SyncSource:
+    parsers = build_parsers(settings)
+    source = build_source(settings, parsers)
     embedder = build_embedder(settings)
     ingest = IngestDocument(
         source,

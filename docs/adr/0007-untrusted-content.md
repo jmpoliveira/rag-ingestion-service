@@ -31,15 +31,21 @@ The natural first idea is to detect injections here and remove them, so that the
    security notes). That defence is needed anyway, because tool results, web pages and user
    messages carry the same risk; an index presented as "clean" would invite the agent to drop
    it, and one missed document would be enough.
-4. **Proposed: flag and quarantine at ingestion.** A screening step after cleaning scores each
-   document for injection (a classifier such as Azure AI Content Safety Prompt Shields, which
-   targets attacks embedded in documents) and:
-   - stores the result in the chunk metadata (`risk.injection` score and label), so the
-     retriever can filter or warn, and the agent's evals can include flagged chunks;
-   - above a threshold, does not index the document and reports it with a new outcome
-     (`quarantined`) for human review, keeping the previous version as for any failure;
-   - records the detector and its version in the pipeline fingerprint, so a better detector
-     re-screens every document on the next sync.
+4. **Proposed: quarantine suspicious chunks at ingestion.** A detector behind the
+   `InjectionDetector` port judges each chunk, and:
+   - a suspicious chunk is not indexed; the rest of its document is. Since ADR 0008 a Markdown
+     chunk is a section, so one malicious paragraph no longer costs the whole document. The
+     text itself is never edited (decision 1);
+   - the run reports every quarantined chunk with the detector's reason, for human review. A
+     document whose chunks are all quarantined gets its own outcome (`quarantined`);
+   - the detector and its version are part of the pipeline fingerprint, so a better detector
+     re-screens every document on the next sync;
+   - a chunk without a usable verdict is not treated as clean: its document fails.
+
+   The first detector is a local chat model used as a judge (`qwen3:8b` on Ollama): nothing
+   leaves the machine and no account is needed. It is measured on its own first (S1 in
+   `evals/EXPERIMENTS.md`) and enters the pipeline only if it meets a rule fixed before the
+   run. The fallback is Azure AI Content Safety Prompt Shields, behind the same port.
 
 ## Alternatives considered
 
@@ -47,6 +53,9 @@ The natural first idea is to detect injections here and remove them, so that the
   freezes the defence at ingestion time (a document screened today is never re-checked with
   tomorrow's detector, unless the version includes the detector, as in decision 4), and gives
   the agent a false sense of safety.
+- **Quarantine the whole document** (the first version of decision 4). Simpler, and a source
+  with one attack deserves distrust, but it removes legitimate answers from the knowledge
+  base. The price of the choice made: a document can be searchable with a section missing.
 - **Do nothing here.** Simple, but leaves invisible characters and gives reviewers no signal.
   Decision 2 costs almost nothing; decision 4 adds a signal without changing content.
 - **Screen only at query time.** Always uses the current detector, but runs the classifier on
@@ -68,10 +77,11 @@ The natural first idea is to detect injections here and remove them, so that the
   paragraph a chunk of its own, its vector became purely about refunds and plans, and it went
   from 1 question to 7 of 57 (E4). The benefit is elsewhere: screening can now quarantine
   that chunk without losing legitimate text. Decision 4 is done
-  when that rate reaches 0 without losing relevant documents. The hidden-character attack is
+  when no planted attack reaches a top k, without losing relevant documents. The rate itself
+  will not reach 0: the archived policy also counts, and it is outdated, not malicious. The hidden-character attack is
   checked deterministically (unit test and `make test-live`): it never reaches the index.
-- Decision 4 adds an external dependency on the ingestion path, a cost per document, a new
-  outcome in reports and exit codes to review, and a threshold to tune with evals (precision
-  of the quarantine on a set of benign and malicious documents).
-- Quarantined documents need an owner: someone has to review them, or the knowledge base
+- Decision 4 adds one model call per new or changed chunk (slow on CPU), a new outcome in
+  reports and exit codes to review, and a detector to measure on benign and malicious texts.
+  A detector that reads hostile text can itself be fooled by it.
+- Quarantined chunks need an owner: someone has to review them, or the knowledge base
   silently loses content.

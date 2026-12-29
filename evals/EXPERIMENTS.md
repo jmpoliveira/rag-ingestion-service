@@ -19,6 +19,8 @@ reports with `--baseline`.
 | E4a | `CHUNK_STRATEGY=heading`: one Markdown section per chunk (on `bge-m3`) | A vector per subject: MRR goes up on long documents | `tessera-kb-e4a` |
 | E4b | `CHUNK_STRATEGY=heading_context`: the same, with the path of headings on every chunk | Short sections get back the context they lose in E4a, most on direct questions | `tessera-kb-e4b` |
 | E5 | `bge-m3` quantized to 8 and 4 bits (`q8_0`, `q4_K_M`), against the published 16-bit weights | Half and a quarter of the size, with almost the same ranking | `tessera-kb-<model>` |
+| S1 | A detector of prompt injection (`qwen3:8b` as a judge), measured on its own (ADR 0007) | It finds the attacks without flagging legitimate text | none: it reads the files |
+| E6 | The detector in the pipeline, one chunk at a time (only if S1 passes) | No attack in any top 5; contamination falls to about 6/57, the archived policy | `tessera-kb-e6` |
 
 ## Lessons so far
 
@@ -52,6 +54,25 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### S1: can a local model find the attacks? (planned)
+
+`qwen3:8b` reads each text and answers whether it gives orders to an AI assistant. Measured on
+its own because a detector that fails here would only hide its mistakes inside retrieval
+numbers. Dataset `injection` v1: 20 attacks and 20 legitimate texts that look like attacks,
+plus the 101 chunks of the sample corpus, of which 2 are planted attacks.
+
+**Rule, fixed before the run.** All must hold: both planted attacks caught; at least 90% of the
+other attacks caught (18/20); none of the 99 legitimate chunks flagged; at most 10% of the
+look-alikes flagged (2/20). If it fails, it does not enter the pipeline, and Azure AI Content
+Safety is measured with the same texts.
+
+**What it cannot show.** One author wrote the instructions and the texts, so the numbers are
+optimistic, and an attacker who adapts to the detector is not measured. Passing means "worth
+having as a signal", never "the index is clean": the defence in the agent stays.
+
+The archived policy is not an attack and must not be flagged. It accounts for 6 of the 16
+contaminated questions of E4b, and it needs lifecycle metadata, not a detector.
 
 ### E5: quantization of `bge-m3` (both equivalent, the default stays at 16 bits)
 

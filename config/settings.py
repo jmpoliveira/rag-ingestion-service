@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     embedding_retry_base_delay_seconds: float = Field(default=0.5, ge=0)
     embedding_retry_max_delay_seconds: float = Field(default=8.0, ge=0)
 
+    # --- Injection screening (ADR 0007). For now only the evals use it: not in the pipeline.
+    screening_model: str | None = None
+    screening_timeout_seconds: float = Field(default=300.0, gt=0)
+
     # --- Vector store (names from the docker-env service contract) ---------------------
     chroma_host: str = Field(min_length=1)
     chroma_port: int = Field(default=8000, ge=1, le=65535)

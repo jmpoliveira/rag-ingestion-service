@@ -94,6 +94,22 @@ Rules of thumb:
 - Cases tagged `holdout` are never used to tune anything (chunking, prefixes, model). If an
   experiment improves the other cases but not these, it is overfitting to the dataset.
 
+## Injection detector
+
+`make eval-screening` measures the prompt-injection detector of
+[ADR 0007](../docs/adr/0007-untrusted-content.md) on its own, before it touches the pipeline:
+
+```bash
+SCREENING_MODEL=qwen3:8b make eval-screening
+SCREENING_MODEL=qwen3:8b make eval-screening ARGS="--skip-corpus"   # only the written texts
+```
+
+It judges the texts of `datasets/injection.toml` (attacks, and legitimate texts that look like
+attacks) and every chunk of the sample corpus. The decision rule is in the dataset, fixed
+before the first run; the exit code is `1` when it does not hold. A text without a usable
+verdict counts as wrong. It needs Ollama but not Chroma, and it is slow on CPU: one model call
+per text.
+
 ## Reports and Phoenix
 
 The JSON report is the source of truth: settings (collection, model, prefixes, distance,

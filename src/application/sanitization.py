@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from src.domain.documents import Page, ParsedDocument
+
 # Bump when the cleaning changes: it is part of every document version, so documents are
 # re-ingested with the new rules on the next sync.
 CLEANING_VERSION = 1
@@ -34,3 +36,8 @@ def clean_text(text: str) -> str:
     )
     lines = (_SPACES.sub(" ", line).strip() for line in visible.split("\n"))
     return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
+
+
+def clean_document(document: ParsedDocument) -> ParsedDocument:
+    pages = tuple(Page(page.number, clean_text(page.text)) for page in document.pages)
+    return ParsedDocument(document.source, pages)

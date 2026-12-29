@@ -9,7 +9,7 @@ EVAL_COLLECTION ?= tessera-kb
 COMPOSE     := docker compose
 COMPOSE_ENV := docker compose -f docker-compose.yml -f docker-compose.docker-env.yml
 
-.PHONY: help venv install ingest ingest-samples inspect inspect-samples reset reset-samples eval publish test cov lint format \
+.PHONY: help venv install ingest ingest-samples inspect inspect-samples reset reset-samples eval eval-screening publish test cov lint format \
         typecheck check test-live build-samples docker-build up up-env clean
 
 help:  ## Show this help
@@ -49,6 +49,10 @@ reset-samples:  ## Drop EVAL_COLLECTION (the samples): make reset-samples CONFIR
 # ---------- Evals (need Ollama and Chroma; see evals/README.md) ----------
 eval:  ## Measure retrieval on EVAL_COLLECTION: make eval ARGS="--baseline <report>"
 	$(PYTHON) -m evals run --collection $(EVAL_COLLECTION) $(ARGS)
+
+# Slow on CPU: one model call per text (about 140). Needs SCREENING_MODEL and Ollama, not Chroma.
+eval-screening:  ## Measure the injection detector (ADR 0007): SCREENING_MODEL=qwen3:8b make eval-screening
+	$(PYTHON) -m evals screen $(ARGS)
 
 publish:  ## Explore a saved report in Phoenix: make publish REPORT=<path>
 	$(PYTHON) -m evals publish $(REPORT) $(ARGS)
