@@ -26,9 +26,10 @@ The old service and the query prototype each read `EMBEDDING_MODEL_NAME` from th
    contract, or without one (the old service's `rag_collection`), is refused with an error
    that names every difference (`IndexContractError`, a fatal error). Changing the model means
    a new collection (or `reset`), never a silent mix of two vector spaces.
-3. **Per-chunk metadata is part of the contract (schema version 1)**: `document_id`,
+3. **Per-chunk metadata is part of the contract (schema version 2, extended by
+   [ADR 0009](0009-lifecycle-and-access-metadata.md))**: `document_id`,
    `media_type`, `content_hash`, `version`, `page`, `chunk_index`, `chunk_count`,
-   `start_index`; the chunk text is the Chroma document. A reader can cite the source and the
+   `start_index`, `title`, `section`, `status`, `access`; the chunk text is the Chroma document. A reader can cite the source and the
    page, and fetch neighbouring chunks.
 4. **Vectors are always ours.** The collection has no embedding function, so Chroma never
    downloads or runs a model of its own, and the Chroma client's anonymous telemetry is off.

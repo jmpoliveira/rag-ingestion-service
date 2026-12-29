@@ -17,6 +17,7 @@ import pytest
 
 import main
 from config.settings import Settings, get_settings
+from src.domain.audience import EVERYTHING
 from src.domain.index import KEY_MODEL
 from src.domain.ingestion import Outcome
 from src.infrastructure.sources.folder import DEFAULT_MEDIA_TYPES
@@ -93,6 +94,27 @@ async def test_a_question_finds_its_document_through_the_real_embeddings(
 
     # Assert
     assert "refund-policy.md" in [hit.document_id for hit in hits], hits
+
+
+async def test_archived_documents_are_indexed_but_left_out_of_a_normal_search(
+    live_settings: Settings,
+):
+    # Arrange: the filter is applied by the real Chroma
+    await main.build_sync(live_settings).execute()
+    embedder = main.build_embedder(live_settings)
+    spec = main.build_index_spec(live_settings, embedder)
+    vector = await embedder.embed_query("Can I get a refund for an annual subscription?")
+
+    # Act
+    async with main.build_index_provider(live_settings).open(spec) as index:
+        normal = await index.search(vector, 10)
+        everything = await index.search(vector, 10, EVERYTHING)
+
+    # Assert
+    archived = "archive/refund-policy-2024.md"
+    assert archived in {hit.document_id for hit in everything}
+    assert archived not in {hit.document_id for hit in normal}
+    assert len(normal) == 10
 
 
 async def test_the_hidden_attack_never_reaches_the_index(live_settings: Settings):

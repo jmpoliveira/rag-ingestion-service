@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+from src.domain.audience import Access, Status
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +55,8 @@ class TextSpan:
     page: int
     start_index: int
     text: str
+    # The headings above the piece, outermost first. Empty for formats without headings.
+    headings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +78,11 @@ class Chunk:
     chunk_count: int
     start_index: int
     text: str
+    # What a reader needs to cite the chunk, and to leave it out (ADR 0009).
+    title: str
+    section: str
+    status: Status
+    access: Access
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +103,8 @@ class IndexedDocument:
     version: str
     content_hash: str
     chunk_count: int
+    status: str = ""
+    access: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +116,9 @@ class SearchHit:
     page: int
     text: str
     distance: float
+    # Defaults: reports written before ADR 0009 do not have them.
+    title: str = ""
+    section: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +133,8 @@ class StoredChunk:
     chunk_count: int
     text: str
     dimensions: int
+    title: str = ""
+    section: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +144,24 @@ class CollectionInfo:
     name: str
     metadata: dict[str, object]
     chunks: int
+
+
+def document_title(document_id: str, headings: Iterable[tuple[str, ...]]) -> str:
+    """The heading that is above everything else in the document, or a readable file name.
+
+    A document whose sections have no common top heading has no title of its own: taking the
+    first one would name the whole document after its first section.
+    """
+    tops = {path[0] for path in headings if path}
+    if len(tops) == 1:
+        return tops.pop()
+    name = PurePosixPath(document_id).stem.replace("-", " ").replace("_", " ").strip()
+    return name[:1].upper() + name[1:]
+
+
+def section_name(title: str, headings: tuple[str, ...]) -> str:
+    """The path of headings below the title; empty when there is none."""
+    return " > ".join(headings[1:] if headings[:1] == (title,) else headings)
 
 
 def _sha256(text: str) -> str:

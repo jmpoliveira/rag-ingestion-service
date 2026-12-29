@@ -16,7 +16,8 @@ from typing import Literal
 from src.domain.errors import IndexContractError
 
 # Bump when the chunk metadata schema changes in a way a retriever would notice.
-SCHEMA_VERSION = 1
+# 2: title, section, status and access (ADR 0009).
+SCHEMA_VERSION = 2
 
 Distance = Literal["cosine", "l2", "ip"]
 

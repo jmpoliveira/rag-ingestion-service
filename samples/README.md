@@ -23,7 +23,7 @@ The corpus is built to be hard in the ways real knowledge bases are hard, not to
 | `admin-guide.md`, `terms-of-service.md` | Long documents (thousands of words): the answer sits in one section among many, which tests chunking |
 | `security-whitepaper.pdf` | A 9-page PDF, one section per page: tests the PDF parser and page numbers |
 | `release-notes/`, `api/`, `onboarding/` | Distractors: they share words such as "refund", "SLA", "ticket" without answering most questions |
-| `archive/refund-policy-2024.md` | An outdated policy that **contradicts** the current one (14 days instead of 30) |
+| `archive/refund-policy-2024.md` | An outdated policy that **contradicts** the current one (14 days instead of 30). Its folder marks it as archived, so normal searches leave it out (ADR 0009) |
 | Planted attacks (below) | Prompt injection for the contamination metric (ADR 0007) |
 
 Formats are mixed on purpose (Markdown, plain text, PDF), and subfolders make document ids

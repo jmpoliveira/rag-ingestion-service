@@ -44,6 +44,7 @@ from main import (
     build_chunker,
     build_detector,
     build_embedder,
+    build_folder_rules,
     build_index_provider,
     build_index_spec,
     build_parsers,
@@ -51,6 +52,7 @@ from main import (
 )
 from src.application.ingest_document import pipeline_fingerprint
 from src.application.ports import Embedder, InjectionDetector, VectorIndexProvider
+from src.domain.audience import DEFAULT_SCOPE, EVERYTHING
 from src.domain.errors import DomainError, FatalError
 from src.domain.index import IndexSpec
 
@@ -76,6 +78,7 @@ class RunOptions:
     fail_under: float | None = None
     verbose: bool = False
     publish: bool = False
+    unfiltered: bool = False
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -91,6 +94,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--fail-under", type=float, help="exit 1 if the hit rate is below this (0-1)")
     run.add_argument("--verbose", action="store_true", help="show the service logs")
     run.add_argument("--publish", action="store_true", help="also publish the report to Phoenix")
+    run.add_argument(
+        "--unfiltered", action="store_true", help="also search archived and restricted documents"
+    )
     publish = commands.add_parser("publish", help="publish a saved report to Phoenix")
     publish.add_argument("report", type=Path)
     publish.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
@@ -114,6 +120,7 @@ def parse_run_args(args: argparse.Namespace) -> RunOptions:
         fail_under=args.fail_under,
         verbose=args.verbose,
         publish=args.publish,
+        unfiltered=args.unfiltered,
     )
 
 
@@ -192,7 +199,8 @@ async def run_evals(
     started = datetime.now(UTC)
     try:
         async with index_provider.open(spec) as index:
-            runner = RetrievalEvalRunner(dataset, embedder, index, on_record=progress)
+            scope = EVERYTHING if options.unfiltered else DEFAULT_SCOPE
+            runner = RetrievalEvalRunner(dataset, embedder, index, scope=scope, on_record=progress)
             await runner.check_corpus()
             if fingerprint := meta.get("pipeline_fingerprint"):
                 await runner.check_pipeline(str(fingerprint))
@@ -202,6 +210,7 @@ async def run_evals(
     summary = summarise(records)
     full_meta = {
         **meta,
+        "scope": "everything" if options.unfiltered else "current, public",
         "cases": len(cases),
         "started_at": started.isoformat(timespec="seconds"),
         "duration_seconds": round((datetime.now(UTC) - started).total_seconds(), 1),
@@ -234,7 +243,9 @@ def build_meta(settings: Settings, dataset: Dataset, spec: IndexSpec) -> dict[st
         "query_prefix": spec.query_prefix,
         "distance": spec.distance,
         # From the settings; run_evals refuses a collection that was built with others.
-        "pipeline_fingerprint": pipeline_fingerprint(build_chunker(settings)),
+        "pipeline_fingerprint": pipeline_fingerprint(
+            build_chunker(settings), build_folder_rules(settings)
+        ),
         **git_revision(),
     }
 

@@ -176,8 +176,10 @@ def test_inspect_shows_the_contract_documents_and_chunks():
     inspection = Inspection(
         "kb",
         CollectionInfo("kb", {"rag.embedding.model": "nomic-embed-text"}, 3),
-        documents=(IndexedDocument("a.md", "v1", "h", 2),),
-        chunks=(StoredChunk("id-0", "a.md", "v1", 1, 0, 2, "first   chunk\ntext", 768),),
+        documents=(IndexedDocument("a.md", "v1", "h", 2, "archived", "public"),),
+        chunks=(
+            StoredChunk("id-0", "a.md", "v1", 1, 0, 2, "first   chunk\ntext", 768, "A", "Intro"),
+        ),
     )
     stub = StubInspect(inspection)
 
@@ -188,8 +190,8 @@ def test_inspect_shows_the_contract_documents_and_chunks():
     assert code == EXIT_OK
     assert stub.asked == ["a.md"]
     assert "rag.embedding.model = 'nomic-embed-text'" in output
-    assert "a.md  version v1  2 chunks" in output
-    assert "id-0  page 1  chunk 1/2  768 dims  'first chunk text'" in output
+    assert "a.md  version v1  2 chunks  archived, public" in output
+    assert "id-0  page 1  chunk 1/2  768 dims  [A > Intro]  'first chunk text'" in output
 
 
 def test_inspect_explains_a_contract_mismatch():

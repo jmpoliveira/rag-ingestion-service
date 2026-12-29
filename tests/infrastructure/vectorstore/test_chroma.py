@@ -14,6 +14,7 @@ import pytest
 from chromadb.api import AsyncClientAPI
 from chromadb.errors import InvalidArgumentError, NotFoundError, UniqueConstraintError
 
+from src.domain.audience import EVERYTHING, Access, Status
 from src.domain.documents import Chunk, EmbeddedChunk
 from src.domain.errors import IndexContractError, VectorIndexError, VectorIndexUnavailableError
 from src.domain.index import IndexSpec
@@ -108,6 +109,10 @@ def _embedded(index: int, *, version: str = "v1") -> EmbeddedChunk:
         chunk_count=3,
         start_index=0,
         text=f"text {index}",
+        title="A",
+        section="Intro",
+        status=Status.ARCHIVED,
+        access=Access.PUBLIC,
     )
     return EmbeddedChunk(chunk, (0.1, 0.2))
 
@@ -185,6 +190,10 @@ async def test_upsert_sends_batches_with_ids_vectors_metadata_and_text():
             "chunk_index": 0,
             "chunk_count": 3,
             "start_index": 0,
+            "title": "A",
+            "section": "Intro",
+            "status": "archived",
+            "access": "public",
         }
     ]
 
@@ -245,7 +254,12 @@ async def test_search_returns_hits_in_rank_order():
         query_result={
             "ids": [["c1", "c2"]],
             "documents": [["first", None]],
-            "metadatas": [[{"document_id": "a", "page": 2}, {"document_id": "b"}]],
+            "metadatas": [
+                [
+                    {"document_id": "a", "page": 2, "title": "T", "section": "S"},
+                    {"document_id": "b"},
+                ]
+            ],
             "distances": [[0.1, 0.4]],
         }
     )
@@ -258,7 +272,29 @@ async def test_search_returns_hits_in_rank_order():
         ("c1", "a", 2, "first", 0.1),
         ("c2", "b", 0, "", 0.4),
     ]
+    assert [(h.title, h.section) for h in hits] == [("T", "S"), ("", "")]
     assert collection.calls[0][1]["n_results"] == 2
+
+
+async def test_a_search_is_limited_to_current_public_chunks_unless_told_otherwise():
+    # Arrange
+    empty: dict[str, Any] = {"ids": [], "documents": [], "metadatas": [], "distances": []}
+    collection = FakeCollection(query_result=empty)
+    index = _index(collection)
+
+    # Act
+    await index.search([0.1], 5)
+    await index.search([0.1], 5, EVERYTHING)
+
+    # Assert
+    default, everything = (kwargs["where"] for _, kwargs in collection.calls)
+    assert default == {"$and": [{"status": {"$in": ["current"]}}, {"access": {"$in": ["public"]}}]}
+    assert everything == {
+        "$and": [
+            {"status": {"$in": ["archived", "current"]}},
+            {"access": {"$in": ["public", "restricted"]}},
+        ]
+    }
 
 
 @pytest.mark.parametrize(
