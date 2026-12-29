@@ -18,6 +18,7 @@ reports with `--baseline`.
 | E3 | Another embedding model (for example a multilingual one) | The Portuguese cases improve | new collection |
 | E4a | `CHUNK_STRATEGY=heading`: one Markdown section per chunk (on `bge-m3`) | A vector per subject: MRR goes up on long documents | `tessera-kb-e4a` |
 | E4b | `CHUNK_STRATEGY=heading_context`: the same, with the path of headings on every chunk | Short sections get back the context they lose in E4a, most on direct questions | `tessera-kb-e4b` |
+| E5 | `bge-m3` quantized to 8 and 4 bits (`q8_0`, `q4_K_M`), against the published 16-bit weights | Half and a quarter of the size, with almost the same ranking | `tessera-kb-<model>` |
 
 ## Lessons so far
 
@@ -48,6 +49,23 @@ reports with `--baseline`.
   cases, before any experiment runs. The E0 baseline is therefore re-run on v3 (E0').
 
 ## Log
+
+### E5: quantization of `bge-m3` (planned)
+
+The same model in three precisions: 16 bits (as published on Ollama), 8 bits and 4 bits, both
+made locally with `ollama create --quantize`. Everything else as in E4b. The documents are
+embedded again with each version, so questions and documents always use the same weights.
+
+The 16-bit run is a control: it repeats E4b in a new collection and must give the same MRR
+(0.908). It also gives a time measured under the same conditions as the other two.
+
+**Rule, fixed before the run.** This is a test of equivalence, not of improvement. A version
+counts as equivalent if MRR stays at 0.898 or more (at most 0.01 lost, about one question),
+hit@5 and evidence stay at 100%, and contamination rises by one case at most (17/57).
+
+**Whatever the result, the default stays at 16 bits.** The model is small, and the quantized
+versions exist only where someone builds them: `ollama pull` would not find them. An equivalent
+version becomes a documented option for machines with little memory.
 
 ### E4: Markdown by heading (E4b adopted, the new baseline)
 
