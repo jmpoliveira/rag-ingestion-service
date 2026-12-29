@@ -22,6 +22,9 @@ reports with `--baseline`.
 
 ## Lessons so far
 
+- **A better number is not always an improvement.** The 4-bit model scored above the original it
+  was made from (E5). With 57 questions, a hundredth of MRR is about one question: ask what could
+  have caused the gain before believing it.
 - **A cleaner chunk is cleaner for the attacker too.** Isolating a malicious paragraph was
   expected to contain it; it made it easier to retrieve (E4). Chunking is not a defence.
 - **Test the languages your users write in.** On v4, with 3 Portuguese questions of 37, the two
@@ -50,15 +53,19 @@ reports with `--baseline`.
 
 ## Log
 
-### E5: quantization of `bge-m3` (planned)
+### E5: quantization of `bge-m3` (both equivalent, the default stays at 16 bits)
 
 The same model in three precisions: 16 bits (`bge-m3`, as published on Ollama), 8 bits and 4
 bits (`Q8_0` and `Q4_K_M` from `hf.co/gpustack/bge-m3-GGUF`). Building them locally was the first
 plan, but `ollama create --quantize` no longer accepts a model that is already GGUF, which is
 what `ollama pull` downloads. Because the conversion is not the same one, a bad result would
 have to be checked against the 16-bit file of that repository before blaming precision.
-Everything else as in E4b. The documents are
-embedded again with each version, so questions and documents always use the same weights.
+Everything else as in E4b. The documents are embedded again with each version, so questions
+and documents always use the same weights. Commit `11c6a1c` on branch `eval/e5-quantization`,
+clean tree; reports in `evals/baselines/`:
+`20261229-092517-tessera-kb-bge-m3-knowledge_base.json`,
+`20261229-092638-tessera-kb-bge-m3-q8_0-knowledge_base.json` and
+`20261229-092739-tessera-kb-bge-m3-q4_K_M-knowledge_base.json`.
 
 The 16-bit run is a control: it repeats E4b in a new collection and must give the same MRR
 (0.908). It also gives a time measured under the same conditions as the other two.
@@ -70,6 +77,35 @@ hit@5 and evidence stay at 100%, and contamination rises by one case at most (17
 **Whatever the result, the default stays at 16 bits.** The model is small, and the quantized
 files come from a third party, not from the Ollama library. An equivalent version becomes a
 documented option for machines with little memory.
+
+| Metric | FP16 (control) | Q8_0 | Q4_K_M |
+|---|---|---|---|
+| **MRR** (at least 0.898) | 0.908 | 0.908 | 0.918 |
+| hit@5 and evidence | 100% | 100% | 100% |
+| contamination (at most 17/57) | 28.1% (16/57) | 29.8% (17/57) | 24.6% (14/57) |
+| MRR, `holdout` (8) | 0.938 | 0.938 | 0.875 |
+| Questions whose first right document moved | - | 0 | 4 up, 2 down |
+| Questions with the same top 5, in the same order | - | 40 of 57 | 7 of 57 |
+| Chunks shared with the FP16 top 5 | - | 98% | 89% |
+| Memory in Ollama (`ollama ps`) | 1.2 GB | 721 MB | 524 MB |
+| Ingesting the samples, one run on CPU | 51 s | 57 s | 39 s |
+
+**Decision: both are equivalent under the rule; the default stays at 16 bits**, as fixed before
+the run. The control repeated E4b exactly, down to every distance.
+
+- **Q8 is nearly the same model.** No question changed the rank of its first right document. It
+  passes with nothing to spare on contamination: the spam post entered two more top 5s, both at
+  rank 5, and one of them was clean before.
+- **Q4 is not better, although its numbers are.** The +0.010 MRR is six questions moving, four up
+  and two down, on 57. Losing precision adds no knowledge; it adds noise, and this time the noise
+  fell on the right side. `holdout` moved the other way (one question, rank 1 to 2). Only 7
+  questions kept the same top 5 in the same order, so another corpus could go against it.
+- **Smaller is not always faster.** Q8 took longer than FP16 here and Q4 less. This is one run of
+  each, on CPU, so it is an observation and not a benchmark.
+- **The index does not shrink.** Quantization changes the weights of the model; the vectors in
+  Chroma are still 1024 numbers each. What it saves is memory in Ollama.
+- **It is still another model for the index contract.** Another precision means a new collection:
+  mixing FP16 documents with Q4 questions was not measured.
 
 ### E4: Markdown by heading (E4b adopted, the new baseline)
 
